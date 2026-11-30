@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 
 const title = 'Доставка квітів у Винники | Букети Kvitka Garden';
 const description = 'Готові букети й троянди з доставкою у Винники. Замовлення в Instagram або за телефоном, самовивіз у Kvitka coffee & flowers на Тракті Глинянському, 1Е.';
@@ -34,7 +35,9 @@ export default function VynnykyDeliveryPage() {
               <a href={instagram} className={orderButton}>Замовити в Instagram</a>
             </div>
           </div>
-          <div role="img" aria-label="Рожеві троянди крупним планом" className="min-h-64 bg-[#F0ECE1] bg-cover bg-center" style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1680447180511-159dcacfeb9c?auto=format&fit=crop&w=1100&q=85)' }} />
+          <div className="relative min-h-72 md:min-h-96">
+            <Image src="/PXL_20261109_110041649.PORTRAIT_Original.jpeg" alt="Букет кремових і рожевих троянд Kvitka Garden" fill sizes="(max-width: 767px) 100vw, 560px" className="object-cover object-[center_45%]" />
+          </div>
         </section>
         <section className="py-12 md:py-16">
           <h2 className="mb-6 font-serif text-4xl tracking-tight">Готові букети й троянди з доставкою у Винники</h2>
@@ -63,7 +66,6 @@ export default function VynnykyDeliveryPage() {
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-4 px-4 pb-6 text-sm">
         <a href="/" className="font-semibold">Kvitka Garden</a>
-        <a href="https://unsplash.com/photos/a-close-up-of-a-bunch-of-pink-roses-GxgRBZoGTn0">Фото троянд · Michael Hystead</a>
       </footer>
     </div>
   );
