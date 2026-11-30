@@ -1,12 +1,10 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
+
+const siteUrl = 'https://www.kvitka.lviv.ua';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
-    {
-      url: 'https://kvitka-garden.lviv.ua',
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1,
-    },
+    { url: siteUrl, changeFrequency: 'daily', priority: 1 },
+    { url: siteUrl + '/dostavka-kvitiv-vynnyky' },
   ];
 }
