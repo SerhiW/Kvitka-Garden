@@ -1,11 +1,8 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: {
-      userAgent: '*',
-      allow: '/',
-    },
-    sitemap: 'https://kvitka-garden.lviv.ua/sitemap.xml',
+    rules: { userAgent: '*', allow: '/' },
+    sitemap: 'https://www.kvitka.lviv.ua/sitemap.xml',
   };
 }
