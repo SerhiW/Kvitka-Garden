@@ -285,9 +285,6 @@ export default function HomePage() {
               Переглянути вітрину
             </a>
           </div>
-          <a href="/dostavka-kvitiv-vynnyky" className="mt-5 inline-block font-semibold text-[#6E3613] underline underline-offset-4">
-            Доставка квітів у Винники
-          </a>
         </div>
       </section>
 
@@ -529,6 +526,11 @@ export default function HomePage() {
           <div className="text-[11px] text-gray-500 font-light">
             © KVITKA GARDEN. Усі права захищено.
           </div>
+        </div>
+        <div className="mx-auto mt-4 max-w-[1440px] text-center">
+          <a href="/dostavka-kvitiv-vynnyky" className="text-xs text-gray-400 hover:underline focus-visible:underline">
+            Доставка квітів у Винники
+          </a>
         </div>
       </footer>
 
