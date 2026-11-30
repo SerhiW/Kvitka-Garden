@@ -285,6 +285,9 @@ export default function HomePage() {
               Переглянути вітрину
             </a>
           </div>
+          <a href="/dostavka-kvitiv-vynnyky" className="mt-5 inline-block font-semibold text-[#6E3613] underline underline-offset-4">
+            Доставка квітів у Винники
+          </a>
         </div>
       </section>
 
