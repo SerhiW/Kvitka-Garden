@@ -65,7 +65,27 @@ function cleanDetails(input: unknown): Details {
     if (typeof value === 'string' && value.trim()) details[key] = value.trim().slice(0, limit);
   }
   if (details.method !== 'pickup' && details.method !== 'delivery') delete details.method;
-  if (details.method === 'pickup') delete details.address;
+  if (details.recipientType !== 'self' && details.recipientType !== 'other') delete details.recipientType;
+  if (details.consent !== 'yes') delete details.consent;
+  if (details.cardChoice !== 'yes' && details.cardChoice !== 'no') delete details.cardChoice;
+  if (details.cardChoice === 'no') delete details.card;
+  if (details.method === 'pickup') {
+    delete details.address;
+    delete details.addressExtra;
+    delete details.mapPin;
+    delete details.recipientType;
+  }
+  if (details.recipientType === 'self' || details.method === 'pickup') {
+    delete details.recipient;
+    delete details.recipientPhone;
+  }
+  if (details.mapPin) {
+    try {
+      if (new URL(details.mapPin).protocol !== 'https:') delete details.mapPin;
+    } catch {
+      delete details.mapPin;
+    }
+  }
   if (details.date) {
     const parsed = new Date(details.date + 'T00:00:00Z');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(details.date) || Number.isNaN(parsed.valueOf()) ||
@@ -78,7 +98,9 @@ function cleanDetails(input: unknown): Details {
 function valid(details: Details) {
   return Boolean(details.name && details.phone && /^\+?[\d ()-]{7,30}$/.test(details.phone) &&
     details.phone.replace(/\D/g, '').length >= 7 && details.method && details.date &&
-    (details.method !== 'delivery' || details.address));
+    (details.method !== 'delivery' || details.address) &&
+    (details.recipientType !== 'other' || (details.recipient && details.recipientPhone)) &&
+    (details.cardChoice !== 'yes' || details.card));
 }
 
 function option<T extends Record<string, string>>(value: unknown, options: T, fallback: keyof T): keyof T {
@@ -138,7 +160,7 @@ export async function POST(request: Request) {
     }
     const details = cleanDetails(body.details);
     if (action === 'submit') {
-      if (!valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
+      if (details.consent !== 'yes' || !valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
       if (token) {
         const updated = await database<Order[]>(
           'flower_orders?stage=eq.draft&archived=eq.false&share_token=eq.' + token,
