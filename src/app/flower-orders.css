@@ -68,3 +68,7 @@
 .ko-order-options input { width: 1rem; min-height: 1rem; }
 .ko-order-date { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr; gap: .6rem; }
 .ko-order-date input, .ko-order-date select { min-width: 0; }
+.ko-order-form details { border-top: 1px solid #e9e1d4; padding: .8rem 0; }
+.ko-order-form summary { cursor: pointer; font-weight: 600; }
+.ko-order-form details[open] > summary { margin-bottom: .7rem; }
+.ko-order-form .ko-send-order { width: 100%; text-align: center; }

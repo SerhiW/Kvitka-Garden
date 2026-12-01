@@ -88,7 +88,7 @@ function Select<T extends string>({ label, value, options, change }: {
 
 const paymentPurpose = 'за квіти для найдорожчих';
 const instagramDirect = 'https://ig.me/m/kvitka.garden';
-const customerDefaults: Details = { method: 'delivery', recipientType: 'self', time: '12:00' };
+const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
@@ -155,27 +155,29 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     } finally { setBusy(false); }
   }
 
-  const [hour, minute] = (details.time || '12:00').split(':');
-  const availableMinutes = minutes.includes(minute) ? minutes : [...minutes, minute].sort();
+  const [hour, minute] = (details.time || ':').split(':');
+  const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
   const delivery = details.method === 'delivery';
 
   return <main className="ko ko-client">
     <header className="ko-order-brand">
       <a href="https://www.kvitka.lviv.ua/">Kvitka.garden</a>
-      <p>coffee &amp; flowers</p>
     </header>
     <h1>Оформлення замовлення</h1>
-    <p>Ще декілька деталей — і ваші квіти будуть готові до зустрічі.</p>
-    {saved ? <p className="ko-panel" role="status">Замовлення отримали. Зв’яжемося з вами для підтвердження.</p> :
+    <p>Ти на правильному шляху. Він веде до квітів. 🌷</p>
+    {saved ? <div className="ko-panel" role="status">
+      <h2>Ти молодець! Робиш гарні речі. 🌷</h2>
+      <p>Замовлення отримали. Скоро зв’яжемося для підтвердження деталей.</p>
+    </div> :
       <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
           <section>
-            <h2>Замовник</h2>
+            <h2>Як із тобою зв’язатися?</h2>
             <div className="ko-grid">
-              <label>Ваше ім’я або Instagram<input value={details.name || ''} maxLength={100} autoComplete="name"
-                placeholder="@username або ім’я" required onChange={e => change('name', e.target.value)} /></label>
+              <label>Ім’я або Instagram (необов’язково)<input value={details.name || ''} maxLength={100} autoComplete="name"
+                placeholder="@username або ім’я" onChange={e => change('name', e.target.value)} /></label>
               <label>Номер телефону<input type="tel" value={details.phone || ''} maxLength={30}
-                autoComplete="tel" required onChange={e => change('phone', e.target.value)} /></label>
+                autoComplete="tel" required pattern=".*[0-9].*" onChange={e => change('phone', e.target.value)} /></label>
             </div>
           </section>
           <fieldset>
@@ -197,15 +199,15 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
                   onChange={() => change('recipientType', 'other')} /> Отримувач — інша особа</label>
               </div>
               {details.recipientType === 'other' && <div className="ko-grid">
-                <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100} required
+                <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100}
                   onChange={e => change('recipient', e.target.value)} /></label>
-                <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30} required
+                <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30}
                   onChange={e => change('recipientPhone', e.target.value)} /></label>
               </div>}
             </fieldset>
             <section>
               <h2>Адреса доставки</h2>
-              <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300} required
+              <label>Населений пункт, вулиця, будинок (якщо відомі)<input value={details.address || ''} maxLength={300}
                 onChange={e => change('address', e.target.value)} /></label>
               <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
                 onChange={e => change('addressExtra', e.target.value)} /></label>
@@ -214,7 +216,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
                 if (!e.target.checked) change('mapPin', '');
               }} /> Позначити місце доставки на карті</label>
               {pin && <label>Посилання на мітку Google Maps
-                <input type="url" pattern="https://.+" value={details.mapPin || ''} maxLength={600} required
+                <input type="url" pattern="https://.+" value={details.mapPin || ''} maxLength={600}
                   onChange={e => change('mapPin', e.target.value)} />
                 <a href="https://www.google.com/maps/" target="_blank" rel="noreferrer">Відкрити Google Maps і скопіювати посилання на мітку</a>
               </label>}
@@ -223,21 +225,22 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             <h2>Адреса самовивозу</h2>
             <p>Львів, вул. Тракт Глинянський, 1Е. <a href={pickupMaps} target="_blank" rel="noreferrer">Відкрити карту</a></p>
           </section>}
-          <section>
-            <h2>Дата та бажаний час</h2>
+          <details open={Boolean(details.date || details.time) || undefined}>
+            <summary>Дата й час (необов’язково)</summary>
             <div className="ko-order-date">
-              <label>Дата<input type="date" value={details.date || ''} required onChange={e => change('date', e.target.value)} /></label>
-              <label>Години<select value={hour} onChange={e => change('time', e.target.value + ':' + minute)}>
+              <label>Дата<input type="date" value={details.date || ''} onChange={e => change('date', e.target.value)} /></label>
+              <label>Години<select value={hour} onChange={e => change('time', e.target.value ? e.target.value + ':' + (minute || '00') : '')}>
+                <option value="">—</option>
                 {hours.map(value => <option key={value}>{value}</option>)}
               </select></label>
-              <label>Хвилини<select value={minute} onChange={e => change('time', hour + ':' + e.target.value)}>
+              <label>Хвилини<select value={minute} onChange={e => change('time', e.target.value ? (hour || '12') + ':' + e.target.value : '')}>
+                <option value="">—</option>
                 {availableMinutes.map(value => <option key={value}>{value}</option>)}
               </select></label>
             </div>
-          </section>
-          <section>
-            <h2>Оплата</h2>
-            <p>Оплачуйте після підтвердження суми замовлення.</p>
+          </details>
+          <details>
+            <summary>Реквізити для оплати</summary>
             {bankAccount ? <div className="ko-actions">
               <p>IBAN <strong>{bankAccount}</strong></p>
               <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
@@ -249,19 +252,19 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             {copyStatus && <p role="status">{copyStatus}</p>}
             <p>Після оплати надішліть скриншот підтвердження в Instagram.</p>
             <a href={instagramDirect} target="_blank" rel="noreferrer">Перейти в Instagram Direct</a>
-          </section>
-          <section>
-            <h2>Чи потрібна листівка?</h2>
+          </details>
+          <details open={details.cardChoice === 'yes' || undefined}>
+            <summary>Листівка й коментар (необов’язково)</summary>
             <label className="ko-check"><input type="checkbox" checked={details.cardChoice === 'yes'}
               onChange={e => change('cardChoice', e.target.checked ? 'yes' : 'no')} /> Так, додати листівку</label>
-            {details.cardChoice === 'yes' && <label>Текст листівки<textarea rows={3} required maxLength={300}
+            {details.cardChoice === 'yes' && <label>Текст листівки<textarea rows={3} maxLength={300}
               value={details.card || ''} onChange={e => change('card', e.target.value)} /></label>}
-          </section>
-          <label>Додатковий коментар<textarea placeholder="За потреби…" rows={3} maxLength={500}
-            value={details.comment || ''} onChange={e => change('comment', e.target.value)} /></label>
+            <label>Додатковий коментар<textarea placeholder="За потреби…" rows={3} maxLength={500}
+              value={details.comment || ''} onChange={e => change('comment', e.target.value)} /></label>
+          </details>
           <label className="ko-check"><input type="checkbox" required checked={details.consent === 'yes'}
             onChange={e => change('consent', e.target.checked ? 'yes' : '')} /> Погоджуюся на обробку даних для виконання замовлення</label>
-          <button type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
+          <button className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
         </fieldset>
       </form>}
     {error && <p className="ko-error" role="alert">{error}</p>}
