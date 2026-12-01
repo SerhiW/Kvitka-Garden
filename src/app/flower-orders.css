@@ -1,0 +1,52 @@
+.ko {
+  color: #30261f;
+  max-width: 60rem;
+  margin: auto;
+  padding: 2rem 1rem 6rem;
+}
+.ko h1 { font-size: clamp(1.8rem, 5vw, 3rem); margin: .4rem 0 1.25rem; }
+.ko h2 { font-size: 1.3rem; margin-bottom: .9rem; }
+.ko a { color: #415425; text-decoration: underline; }
+.ko-panel {
+  background: #fff;
+  border: 1px solid #e9e1d4;
+  border-radius: 1rem;
+  padding: 1.2rem;
+  margin: 1rem 0;
+}
+.ko-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .25rem 1rem; }
+.ko label { display: grid; gap: .3rem; margin-bottom: .85rem; }
+.ko input, .ko select, .ko textarea {
+  width: 100%;
+  min-height: 2.7rem;
+  border: 1px solid #bcb4a6;
+  border-radius: .5rem;
+  background: white;
+  padding: .5rem .7rem;
+}
+.ko button {
+  background: #415425;
+  color: white;
+  border-radius: .5rem;
+  padding: .55rem .9rem;
+  min-height: 2.7rem;
+  text-align: left;
+  cursor: pointer;
+}
+.ko button:disabled { opacity: .55; cursor: wait; }
+.ko-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin: .7rem 0; }
+.ko-actions label { margin-bottom: 0; }
+.ko-check { display: flex !important; align-items: center; }
+.ko-check input { width: 1rem; min-height: 1rem; }
+.ko-save { position: sticky; bottom: .8rem; display: flex; justify-content: flex-end; pointer-events: none; }
+.ko-save button { pointer-events: auto; box-shadow: 0 .3rem .8rem #30261f33; }
+.ko-error { color: #9b2424; }
+.ko-list { display: grid; gap: .55rem; margin-top: 1rem; }
+.ko-list button { width: 100%; background: #f3f1e9; color: #30261f; }
+.ko table { width: 100%; text-align: left; }
+.ko th, .ko td { padding: .45rem; border-bottom: 1px solid #e9e1d4; }
+.ko-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+.ko-calendar span, .ko-calendar button { text-align: center; }
+.ko-calendar button { padding: .3rem; background: #f3f1e9; color: #30261f; }
+.ko-calendar button[aria-pressed="true"] { background: #415425; color: white; }
+.ko-calendar small { display: block; color: inherit; font-weight: 700; }

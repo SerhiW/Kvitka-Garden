@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Script from 'next/script';
+import Analytics from './Analytics';
 import './globals.css';
 
 const baseUrl = 'https://kvitka-garden.vercel.app';
@@ -41,8 +41,6 @@ export const metadata: Metadata = {
   },
 };
 
-const GA_MEASUREMENT_ID = 'G-P0ZSB3GYB5';
-
 export default function RootLayout({
   children,
 }: {
@@ -50,21 +48,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="uk">
-      <head>
-        <Script
-          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-          strategy="afterInteractive"
-        />
-        <Script id="google-analytics" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
-            gtag('config', '${GA_MEASUREMENT_ID}');
-          `}
-        </Script>
-      </head>
-      <body>{children}</body>
+      <body><Analytics />{children}</body>
     </html>
   );
 }

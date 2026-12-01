@@ -1,0 +1,38 @@
+export const fields = [
+  ['name', 'Ім’я замовника', 'text', 100],
+  ['phone', 'Телефон замовника', 'tel', 30],
+  ['recipient', 'Ім’я отримувача', 'text', 100],
+  ['recipientPhone', 'Телефон отримувача', 'tel', 30],
+  ['bouquet', 'Букет або побажання', 'text', 300],
+  ['method', 'Отримання', 'select', 20],
+  ['address', 'Адреса доставки', 'text', 300],
+  ['date', 'Дата отримання', 'date', 10],
+  ['time', 'Бажаний час', 'time', 5],
+  ['card', 'Текст листівки', 'text', 300],
+  ['comment', 'Коментар', 'text', 500],
+] as const;
+
+export type Details = Partial<Record<(typeof fields)[number][0], string>>;
+export const stages = {
+  draft: 'Чернетка для клієнта', new: 'Нове', confirmed: 'Підтверджене',
+  completed: 'Виконане', cancelled: 'Скасоване',
+};
+export const channels = {
+  unknown: 'Не вказано', instagram: 'Instagram', website: 'Сайт',
+  shop: 'Кав’ярня', phone: 'Телефон', recommendation: 'Рекомендація', other: 'Інше',
+};
+export const customerTypes = { unknown: 'Не вказано', first: 'Новий', repeat: 'Постійний' };
+export const payments = { unpaid: 'Неоплачене', partial: 'Оплачено частково', paid: 'Оплачене повністю' };
+
+export type Order = {
+  id: string;
+  details: Details;
+  stage: keyof typeof stages;
+  channel: keyof typeof channels;
+  customer_type: keyof typeof customerTypes;
+  payment: keyof typeof payments;
+  advance: number | null;
+  seen: boolean;
+  share_token: string | null;
+  revision: number;
+};
