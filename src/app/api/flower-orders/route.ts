@@ -96,11 +96,8 @@ function cleanDetails(input: unknown): Details {
 }
 
 function valid(details: Details) {
-  return Boolean(details.name && details.phone && /^\+?[\d ()-]{7,30}$/.test(details.phone) &&
-    details.phone.replace(/\D/g, '').length >= 7 && details.method && details.date &&
-    (details.method !== 'delivery' || details.address) &&
-    (details.recipientType !== 'other' || (details.recipient && details.recipientPhone)) &&
-    (details.cardChoice !== 'yes' || details.card));
+  return Boolean(details.phone && /^\+?[\d ()-]{7,30}$/.test(details.phone) &&
+    details.phone.replace(/\D/g, '').length >= 7 && details.method);
 }
 
 function option<T extends Record<string, string>>(value: unknown, options: T, fallback: keyof T): keyof T {
