@@ -6,4 +6,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default CustomerOrder;
+export const dynamic = 'force-dynamic';
+
+export default function OrderPage() {
+  return <CustomerOrder bankAccount={process.env.KVITKA_ORDER_IBAN} />;
+}
