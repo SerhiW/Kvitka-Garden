@@ -24,22 +24,55 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : 'Спробуйте ще раз.';
 }
 
+const optionsByField = {
+  method: [['pickup', 'Самовивіз'], ['delivery', 'Доставка']],
+  recipientType: [['self', 'Отримувати буду я'], ['other', 'Інша людина']],
+  cardChoice: [['no', 'Ні'], ['yes', 'Так']],
+};
+
+const pickupMaps = 'https://www.google.com/maps/search/?api=1&query=Kvitka+Coffee+Flowers+Trakt+Hlynianskyi+1E+Lviv';
+const times = Array.from({ length: 96 }, (_, index) =>
+  String(Math.floor(index / 4)).padStart(2, '0') + ':' + String((index % 4) * 15).padStart(2, '0'),
+);
+
 function OrderFields({ value, change, required }: {
   value: Details; change: (value: Details) => void; required?: boolean;
 }) {
+  const recipient = value.recipientType || (value.recipient || value.recipientPhone ? 'other' : '');
+  const cardChoice = value.cardChoice || (value.card ? 'yes' : 'no');
+  const timeOptions = value.time && !times.includes(value.time) ? [...times, value.time].sort() : times;
+  const order = ['name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
+    'address', 'mapPin', 'date', 'time', 'bouquet', 'cardChoice', 'card', 'comment'];
+  const sortedFields = [...fields].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
+
   return <div className="ko-grid">
-    {fields.filter(([key]) => key !== 'address' || value.method === 'delivery').map(([key, label, type, max]) => {
-      const mandatory = required && ['name', 'phone', 'method', 'date', 'address'].includes(key);
+    {sortedFields.filter(([key]) => {
+      if (key === 'address' || key === 'mapPin' || key === 'recipientType') return value.method === 'delivery';
+      if (key === 'recipient' || key === 'recipientPhone') return value.method === 'delivery' && recipient === 'other';
+      if (key === 'card') return cardChoice === 'yes';
+      return true;
+    }).map(([key, label, type, max]) => {
+      const mandatory = required && ['name', 'phone', 'method', 'date', 'address',
+        'recipientType', 'recipient', 'recipientPhone', 'card'].includes(key);
+      const selected = key === 'recipientType' ? recipient : key === 'cardChoice' ? cardChoice : value[key] || '';
       const set = (text: string) => change({ ...value, [key]: text });
-      return <label key={key}>{label}
-        {type === 'select' ? <select value={value[key] || ''} required={mandatory} onChange={event => set(event.target.value)}>
-          <option value="">Оберіть спосіб</option>
-          <option value="pickup">Самовивіз</option>
-          <option value="delivery">Доставка</option>
-        </select> : key === 'card' || key === 'comment' ?
-          <textarea rows={2} maxLength={max} value={value[key] || ''} onChange={event => set(event.target.value)} /> :
-          <input type={type} maxLength={max} required={mandatory} value={value[key] || ''} onChange={event => set(event.target.value)} />}
-      </label>;
+      return <div key={key}>
+        <label>{label}
+          {type === 'select' || type === 'time' ? <select value={selected} required={mandatory} onChange={event => set(event.target.value)}>
+            <option value="">{key === 'time' ? 'Оберіть бажаний час' : 'Оберіть варіант'}</option>
+            {(type === 'time' ? timeOptions.map(time => [time, time]) : optionsByField[key as keyof typeof optionsByField])
+              .map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+          </select> : key === 'card' || key === 'comment' ?
+            <textarea rows={2} maxLength={max} required={mandatory} value={selected} onChange={event => set(event.target.value)} /> :
+            <input type={type} maxLength={max} required={mandatory}
+              placeholder={key === 'name' ? '@username або ім’я' : key === 'mapPin' ? 'https://maps.app.goo.gl/…' : undefined}
+              value={selected} onChange={event => set(event.target.value)} />}
+        </label>
+        {key === 'method' && value.method === 'pickup' &&
+          <p>Львів, вул. Тракт Глинянський, 1Е. <a href={pickupMaps} target="_blank" rel="noreferrer">Відкрити карту</a></p>}
+        {key === 'mapPin' &&
+          <p><a href="https://www.google.com/maps/" target="_blank" rel="noreferrer">Поставити мітку в Google Maps</a> і вставити посилання сюди.</p>}
+      </div>;
     })}
   </div>;
 }
@@ -52,7 +85,7 @@ function Select<T extends string>({ label, value, options, change }: {
   </select></label>;
 }
 
-export function CustomerOrder() {
+export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [details, setDetails] = useState<Details>({});
   const [token, setToken] = useState('');
   const [requestId, setRequestId] = useState('');
@@ -64,12 +97,20 @@ export function CustomerOrder() {
 
   useEffect(() => {
     const share = window.location.hash.slice(1);
-    const source = new URLSearchParams(window.location.search).get('source');
-    setChannel(source === 'instagram' ? 'instagram' : 'website');
+    const params = new URLSearchParams(window.location.search);
+    const nickname = params.get('ig')?.trim().replace(/^@/, '');
+    const instagram = nickname && /^[a-zA-Z0-9._]{1,30}$/.test(nickname) ? '@' + nickname : '';
+    setChannel(params.get('source') === 'instagram' || instagram ? 'instagram' : 'website');
     setRequestId(crypto.randomUUID());
     setToken(share);
-    if (!share) { setBusy(false); return; }
-    api({ action: 'prefill', token: share }).then(data => setDetails(data.details)).catch(reason => {
+    if (!share) {
+      if (instagram) setDetails({ name: instagram });
+      setBusy(false);
+      return;
+    }
+    api({ action: 'prefill', token: share }).then(data => {
+      setDetails({ ...data.details, name: data.details.name || instagram });
+    }).catch(reason => {
       setBlocked(true);
       setError(message(reason));
     }).finally(() => setBusy(false));
@@ -97,6 +138,13 @@ export function CustomerOrder() {
           <button type="submit">{busy ? 'Зачекайте…' : 'Надіслати замовлення'}</button>
         </fieldset>
       </form>}
+    <details className="ko-panel">
+      <summary>Оплата за реквізитами</summary>
+      <p>Оплачуйте після підтвердження суми замовлення.</p>
+      <p>{bankAccount ? <>IBAN <strong>{bankAccount}</strong></> : 'Реквізити надішлемо після підтвердження замовлення.'}</p>
+      <p>Призначення платежу — за квіти для найдорожчих</p>
+      <p>Надішліть скриншот оплати нам в <a href="https://www.instagram.com/kvitka.garden/" target="_blank" rel="noreferrer">Instagram</a>.</p>
+    </details>
     {error && <p className="ko-error" role="alert">{error}</p>}
   </main>;
 }
