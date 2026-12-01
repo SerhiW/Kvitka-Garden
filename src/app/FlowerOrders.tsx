@@ -45,7 +45,7 @@ function OrderFields({ value, change, required }: {
 }
 
 function Select<T extends string>({ label, value, options, change }: {
-  label: string; value: T; options: Record<T, string>; change: (value: T) => void;
+  label: string; value: T; options: Partial<Record<T, string>>; change: (value: T) => void;
 }) {
   return <label>{label}<select value={value} onChange={event => change(event.target.value as T)}>
     {Object.entries(options).map(([key, name]) => <option value={key} key={key}>{String(name)}</option>)}
