@@ -14,14 +14,14 @@ export const metadata: Metadata = {
     'kvitka coffee and flowers'
   ],
   authors: [{ name: 'KVITKA GARDEN' }],
-  metadataBase: new URL('https://kvitka-garden.lviv.ua'), 
+  metadataBase: new URL('https://www.kvitka.lviv.ua'), 
   alternates: {
-    canonical: '/',
+    canonical: 'https://www.kvitka.lviv.ua/',
   },
   openGraph: {
     title: 'Квіти з доставкою у Винники, Львів, Підбірці, Лисиничі і на Тракт Глинянський. Власні троянди з теплиць.',
     description: 'Власні теплиці • Завжди свіжий зріз • Доставка по Львову та передмістю. Замовляйте авторські букети онлайн.',
-    url: 'https://kvitka-garden.lviv.ua',
+    url: 'https://www.kvitka.lviv.ua',
     siteName: 'KVITKA GARDEN',
     locale: 'uk_UA',
     type: 'website',
@@ -51,9 +51,9 @@ const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Florist',
   name: 'KVITKA GARDEN',
-  image: 'https://kvitka-garden.lviv.ua/logo.png',
-  '@id': 'https://kvitka-garden.lviv.ua',
-  url: 'https://kvitka-garden.lviv.ua',
+  image: 'https://www.kvitka.lviv.ua/logo.png',
+  '@id': 'https://www.kvitka.lviv.ua',
+  url: 'https://www.kvitka.lviv.ua',
   telephone: '+380937507786',
   priceRange: '₴₴',
   address: {
