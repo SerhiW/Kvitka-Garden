@@ -28,11 +28,12 @@ const optionsByField = {
   method: [['pickup', 'Самовивіз'], ['delivery', 'Доставка']],
   recipientType: [['self', 'Отримувати буду я'], ['other', 'Інша людина']],
   cardChoice: [['no', 'Ні'], ['yes', 'Так']],
+  consent: [['yes', 'Погоджено']],
 };
 
 const pickupMaps = 'https://www.google.com/maps/search/?api=1&query=Kvitka+Coffee+Flowers+Trakt+Hlynianskyi+1E+Lviv';
-const times = Array.from({ length: 96 }, (_, index) =>
-  String(Math.floor(index / 4)).padStart(2, '0') + ':' + String((index % 4) * 15).padStart(2, '0'),
+const times = Array.from({ length: 288 }, (_, index) =>
+  String(Math.floor(index / 12)).padStart(2, '0') + ':' + String((index % 12) * 5).padStart(2, '0'),
 );
 
 function OrderFields({ value, change, required }: {
@@ -42,12 +43,12 @@ function OrderFields({ value, change, required }: {
   const cardChoice = value.cardChoice || (value.card ? 'yes' : 'no');
   const timeOptions = value.time && !times.includes(value.time) ? [...times, value.time].sort() : times;
   const order = ['name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
-    'address', 'mapPin', 'date', 'time', 'bouquet', 'cardChoice', 'card', 'comment'];
+    'address', 'addressExtra', 'mapPin', 'date', 'time', 'bouquet', 'cardChoice', 'card', 'comment', 'consent'];
   const sortedFields = [...fields].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
 
   return <div className="ko-grid">
     {sortedFields.filter(([key]) => {
-      if (key === 'address' || key === 'mapPin' || key === 'recipientType') return value.method === 'delivery';
+      if (key === 'address' || key === 'addressExtra' || key === 'mapPin' || key === 'recipientType') return value.method === 'delivery';
       if (key === 'recipient' || key === 'recipientPhone') return value.method === 'delivery' && recipient === 'other';
       if (key === 'card') return cardChoice === 'yes';
       return true;
@@ -85,8 +86,14 @@ function Select<T extends string>({ label, value, options, change }: {
   </select></label>;
 }
 
+const paymentPurpose = 'за квіти для найдорожчих';
+const instagramDirect = 'https://ig.me/m/kvitka.garden';
+const customerDefaults: Details = { method: 'delivery', recipientType: 'self', time: '12:00' };
+const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+
 export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
-  const [details, setDetails] = useState<Details>({});
+  const [details, setDetails] = useState<Details>(customerDefaults);
   const [token, setToken] = useState('');
   const [requestId, setRequestId] = useState('');
   const [channel, setChannel] = useState('website');
@@ -94,6 +101,8 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [blocked, setBlocked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  const [copyStatus, setCopyStatus] = useState('');
+  const [pin, setPin] = useState(false);
 
   useEffect(() => {
     const share = window.location.hash.slice(1);
@@ -104,17 +113,35 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     setRequestId(crypto.randomUUID());
     setToken(share);
     if (!share) {
-      if (instagram) setDetails({ name: instagram });
+      if (instagram) setDetails({ ...customerDefaults, name: instagram });
       setBusy(false);
       return;
     }
-    api({ action: 'prefill', token: share }).then(data => {
-      setDetails({ ...data.details, name: data.details.name || instagram });
+    api({ action: 'prefill', token: share }).then(({ details: draft }) => {
+      setDetails({
+        ...customerDefaults, ...draft, name: draft.name || instagram, consent: '',
+        recipientType: draft.recipientType || (draft.recipient || draft.recipientPhone ? 'other' : 'self'),
+        cardChoice: draft.cardChoice || (draft.card ? 'yes' : 'no'),
+      });
+      setPin(Boolean(draft.mapPin));
     }).catch(reason => {
       setBlocked(true);
       setError(message(reason));
     }).finally(() => setBusy(false));
   }, []);
+
+  function change(key: keyof Details, value: string) {
+    setDetails(previous => ({ ...previous, [key]: value }));
+  }
+
+  async function copy(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyStatus(label + ' скопійовано.');
+    } catch {
+      setCopyStatus('Виділіть і скопіюйте текст вручну.');
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,23 +155,115 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     } finally { setBusy(false); }
   }
 
-  return <main className="ko">
-    <a href="/">Kvitka Garden</a>
-    <h1>Замовлення квітів</h1>
-    {saved ? <p role="status">Замовлення отримали. Зв’яжемося з вами для підтвердження.</p> :
-      <form onSubmit={submit} className="ko-panel">
+  const [hour, minute] = (details.time || '12:00').split(':');
+  const availableMinutes = minutes.includes(minute) ? minutes : [...minutes, minute].sort();
+  const delivery = details.method === 'delivery';
+
+  return <main className="ko ko-client">
+    <header className="ko-order-brand">
+      <a href="https://www.kvitka.lviv.ua/">Kvitka.garden</a>
+      <p>coffee &amp; flowers</p>
+    </header>
+    <h1>Оформлення замовлення</h1>
+    <p>Ще декілька деталей — і ваші квіти будуть готові до зустрічі.</p>
+    {saved ? <p className="ko-panel" role="status">Замовлення отримали. Зв’яжемося з вами для підтвердження.</p> :
+      <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
-          <OrderFields value={details} change={setDetails} required />
-          <button type="submit">{busy ? 'Зачекайте…' : 'Надіслати замовлення'}</button>
+          <section>
+            <h2>Замовник</h2>
+            <div className="ko-grid">
+              <label>Ваше ім’я або Instagram<input value={details.name || ''} maxLength={100} autoComplete="name"
+                placeholder="@username або ім’я" required onChange={e => change('name', e.target.value)} /></label>
+              <label>Номер телефону<input type="tel" value={details.phone || ''} maxLength={30}
+                autoComplete="tel" required onChange={e => change('phone', e.target.value)} /></label>
+            </div>
+          </section>
+          <fieldset>
+            <legend>Спосіб отримання</legend>
+            <div className="ko-order-options">
+              <label><input type="radio" name="method" checked={delivery}
+                onChange={() => change('method', 'delivery')} /> Доставка</label>
+              <label><input type="radio" name="method" checked={!delivery}
+                onChange={() => change('method', 'pickup')} /> Самовивіз</label>
+            </div>
+          </fieldset>
+          {delivery ? <>
+            <fieldset>
+              <legend>Отримувач</legend>
+              <div className="ko-order-options">
+                <label><input type="radio" name="recipientType" checked={details.recipientType === 'self'}
+                  onChange={() => change('recipientType', 'self')} /> Отримувати буду я</label>
+                <label><input type="radio" name="recipientType" checked={details.recipientType === 'other'}
+                  onChange={() => change('recipientType', 'other')} /> Отримувач — інша особа</label>
+              </div>
+              {details.recipientType === 'other' && <div className="ko-grid">
+                <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100} required
+                  onChange={e => change('recipient', e.target.value)} /></label>
+                <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30} required
+                  onChange={e => change('recipientPhone', e.target.value)} /></label>
+              </div>}
+            </fieldset>
+            <section>
+              <h2>Адреса доставки</h2>
+              <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300} required
+                onChange={e => change('address', e.target.value)} /></label>
+              <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
+                onChange={e => change('addressExtra', e.target.value)} /></label>
+              <label className="ko-check"><input type="checkbox" checked={pin} onChange={e => {
+                setPin(e.target.checked);
+                if (!e.target.checked) change('mapPin', '');
+              }} /> Позначити місце доставки на карті</label>
+              {pin && <label>Посилання на мітку Google Maps
+                <input type="url" pattern="https://.+" value={details.mapPin || ''} maxLength={600} required
+                  onChange={e => change('mapPin', e.target.value)} />
+                <a href="https://www.google.com/maps/" target="_blank" rel="noreferrer">Відкрити Google Maps і скопіювати посилання на мітку</a>
+              </label>}
+            </section>
+          </> : <section>
+            <h2>Адреса самовивозу</h2>
+            <p>Львів, вул. Тракт Глинянський, 1Е. <a href={pickupMaps} target="_blank" rel="noreferrer">Відкрити карту</a></p>
+          </section>}
+          <section>
+            <h2>Дата та бажаний час</h2>
+            <div className="ko-order-date">
+              <label>Дата<input type="date" value={details.date || ''} required onChange={e => change('date', e.target.value)} /></label>
+              <label>Години<select value={hour} onChange={e => change('time', e.target.value + ':' + minute)}>
+                {hours.map(value => <option key={value}>{value}</option>)}
+              </select></label>
+              <label>Хвилини<select value={minute} onChange={e => change('time', hour + ':' + e.target.value)}>
+                {availableMinutes.map(value => <option key={value}>{value}</option>)}
+              </select></label>
+            </div>
+          </section>
+          <section>
+            <h2>Оплата</h2>
+            <p>Оплачуйте після підтвердження суми замовлення.</p>
+            {bankAccount ? <div className="ko-actions">
+              <p>IBAN <strong>{bankAccount}</strong></p>
+              <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
+            </div> : <p>Реквізити надішлемо після підтвердження замовлення.</p>}
+            <div className="ko-actions">
+              <p>Призначення платежу — {paymentPurpose}</p>
+              <button type="button" onClick={() => void copy(paymentPurpose, 'Призначення')}>Скопіювати призначення</button>
+            </div>
+            {copyStatus && <p role="status">{copyStatus}</p>}
+            <p>Після оплати надішліть скриншот підтвердження в Instagram.</p>
+            <a href={instagramDirect} target="_blank" rel="noreferrer">Перейти в Instagram Direct</a>
+          </section>
+          <section>
+            <h2>Чи потрібна листівка?</h2>
+            <label className="ko-check"><input type="checkbox" checked={details.cardChoice === 'yes'}
+              onChange={e => change('cardChoice', e.target.checked ? 'yes' : 'no')} /> Так, додати листівку</label>
+            {details.cardChoice === 'yes' && <label>Текст листівки<textarea rows={3} required maxLength={300}
+              value={details.card || ''} onChange={e => change('card', e.target.value)} /></label>}
+          </section>
+          <label>Додатковий коментар<textarea placeholder="За потреби…" rows={3} maxLength={500}
+            value={details.comment || ''} onChange={e => change('comment', e.target.value)} /></label>
+          <label className="ko-check"><input type="checkbox" required checked={details.consent === 'yes'}
+            onChange={e => change('consent', e.target.checked ? 'yes' : '')} /> Погоджуюся на обробку даних для виконання замовлення</label>
+          <button type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
         </fieldset>
       </form>}
-    <details className="ko-panel">
-      <summary>Оплата за реквізитами</summary>
-      <p>Оплачуйте після підтвердження суми замовлення.</p>
-      <p>{bankAccount ? <>IBAN <strong>{bankAccount}</strong></> : 'Реквізити надішлемо після підтвердження замовлення.'}</p>
-      <p>Призначення платежу — за квіти для найдорожчих</p>
-      <p>Надішліть скриншот оплати нам в <a href="https://www.instagram.com/kvitka.garden/" target="_blank" rel="noreferrer">Instagram</a>.</p>
-    </details>
     {error && <p className="ko-error" role="alert">{error}</p>}
   </main>;
 }

@@ -50,3 +50,21 @@
 .ko-calendar button { padding: .3rem; background: #f3f1e9; color: #30261f; }
 .ko-calendar button[aria-pressed="true"] { background: #415425; color: white; }
 .ko-calendar small { display: block; color: inherit; font-weight: 700; }
+
+.ko-client { max-width: 46rem; }
+.ko-order-brand { margin-bottom: 1.5rem; }
+.ko-order-brand a { font-weight: 700; font-size: 1.25rem; text-decoration: none; }
+.ko-order-form section, .ko-order-form fieldset fieldset { margin: 0 0 1.25rem; }
+.ko-order-form legend { margin-bottom: .6rem; font-size: 1.15rem; font-weight: 600; }
+.ko-order-options { display: flex; gap: .6rem; flex-wrap: wrap; }
+.ko-order-options label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .75rem;
+  border: 1px solid #e9e1d4;
+  border-radius: .5rem;
+}
+.ko-order-options input { width: 1rem; min-height: 1rem; }
+.ko-order-date { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr; gap: .6rem; }
+.ko-order-date input, .ko-order-date select { min-width: 0; }

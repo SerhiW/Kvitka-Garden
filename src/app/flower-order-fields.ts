@@ -7,12 +7,14 @@ export const fields = [
   ['bouquet', 'Букет або побажання', 'text', 300],
   ['method', 'Отримання', 'select', 20],
   ['address', 'Адреса доставки', 'text', 300],
+  ['addressExtra', 'Квартира, під’їзд, поверх', 'text', 150],
   ['mapPin', 'Посилання на мітку доставки', 'url', 600],
   ['date', 'Дата отримання', 'date', 10],
   ['time', 'Бажаний час', 'time', 5],
   ['cardChoice', 'Додати листівку', 'select', 5],
   ['card', 'Текст листівки', 'text', 300],
   ['comment', 'Коментар', 'text', 500],
+  ['consent', 'Згода на обробку даних', 'select', 5],
 ] as const;
 
 export type Details = Partial<Record<(typeof fields)[number][0], string>>;
