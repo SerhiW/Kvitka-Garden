@@ -81,8 +81,8 @@ function valid(details: Details) {
     (details.method !== 'delivery' || details.address));
 }
 
-function option<T extends string>(value: unknown, options: Record<T, string>, fallback: T): T {
-  return typeof value === 'string' && Object.hasOwn(options, value) ? value as T : fallback;
+function option<T extends Record<string, string>>(value: unknown, options: T, fallback: keyof T): keyof T {
+  return typeof value === 'string' && Object.hasOwn(options, value) ? value as keyof T : fallback;
 }
 
 function badRequest() {
