@@ -1,2 +1,200 @@
-export function GET() { return Response.json({ error: 'Налаштування триває.' }, { status: 503 }); }
-export const POST = GET;
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { NextResponse } from 'next/server';
+import { channels, customerTypes, fields, payments, stages, type Details, type Order } from '../../flower-order-fields';
+
+const cookieName = '__Host-kvitka-admin';
+const ttl = 8 * 60 * 60;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, {
+    status, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+  });
+}
+
+function safeEqual(a: string, b: string) {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function sign(expiry: string, secret: string) {
+  return createHmac('sha256', secret).update('kvitka-admin:' + expiry).digest('hex');
+}
+
+function isAdmin(request: Request) {
+  const secret = process.env.KVITKA_ADMIN_SECRET;
+  const cookie = request.headers.get('cookie')?.split(/;\s*/).find(value => value.startsWith(cookieName + '='));
+  const [expiry, signature] = cookie?.slice(cookieName.length + 1).split('.') ?? [];
+  return Boolean(secret && secret.length >= 32 && expiry && signature &&
+    Number(expiry) > Date.now() && safeEqual(signature, sign(expiry, secret)));
+}
+
+async function database<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const origin = process.env.KVITKA_SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.KVITKA_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!origin || !key) throw new Error('Storage unavailable');
+  const response = await fetch(new URL('/rest/v1/' + path, origin), {
+    method, cache: 'no-store', signal: AbortSignal.timeout(10000),
+    headers: {
+      apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error('Storage status ' + response.status);
+  return response.json();
+}
+
+async function activeOrders() {
+  const orders: Order[] = [];
+  while (true) {
+    const page = await database<Order[]>(
+      'flower_orders?archived=eq.false&order=created_at.desc,id.desc&limit=100&offset=' + orders.length,
+    );
+    orders.push(...page);
+    if (page.length < 100) return orders;
+  }
+}
+
+function cleanDetails(input: unknown): Details {
+  const source = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+  const details: Details = {};
+  for (const [key, , , limit] of fields) {
+    const value = source[key];
+    if (typeof value === 'string' && value.trim()) details[key] = value.trim().slice(0, limit);
+  }
+  if (details.method !== 'pickup' && details.method !== 'delivery') delete details.method;
+  if (details.method === 'pickup') delete details.address;
+  if (details.date) {
+    const parsed = new Date(details.date + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(details.date) || Number.isNaN(parsed.valueOf()) ||
+      parsed.toISOString().slice(0, 10) !== details.date) delete details.date;
+  }
+  if (details.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(details.time)) delete details.time;
+  return details;
+}
+
+function valid(details: Details) {
+  return Boolean(details.name && details.phone && /^\+?[\d ()-]{7,30}$/.test(details.phone) &&
+    details.phone.replace(/\D/g, '').length >= 7 && details.method && details.date &&
+    (details.method !== 'delivery' || details.address));
+}
+
+function option<T extends string>(value: unknown, options: Record<T, string>, fallback: T): T {
+  return typeof value === 'string' && Object.hasOwn(options, value) ? value as T : fallback;
+}
+
+function badRequest() {
+  return json({ error: 'Перевірте введені дані.' }, 400);
+}
+
+export async function GET(request: Request) {
+  try {
+    if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
+    const [orders, stats] = await Promise.all([
+      activeOrders(),
+      database('flower_order_stats?order=channel,customer_type'),
+    ]);
+    return json({ orders, stats });
+  } catch {
+    return json({ error: 'Сховище замовлень тимчасово недоступне.' }, 503);
+  }
+}
+
+export async function POST(request: Request) {
+  if (request.headers.get('x-kvitka-request') !== '1') return badRequest();
+  try {
+    const raw = await request.text();
+    if (raw.length > 12000) return badRequest();
+    let body;
+    try { body = JSON.parse(raw); } catch { return badRequest(); }
+    if (!body || typeof body !== 'object') return badRequest();
+    const { action, token, id, revision } = body;
+    if (action === 'prefill') {
+      if (typeof token !== 'string' || !uuid.test(token)) return badRequest();
+      const [order] = await database<Pick<Order, 'details'>[]>(
+        'flower_orders?select=details&stage=eq.draft&archived=eq.false&share_token=eq.' + token,
+      );
+      return order ? json(order) : json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 404);
+    }
+    if (action === 'login') {
+      const secret = process.env.KVITKA_ADMIN_SECRET;
+      if (!secret || secret.length < 32) return json({ error: 'Вхід ще не налаштовано.' }, 503);
+      if (typeof body.password !== 'string' || !safeEqual(body.password, secret)) {
+        return json({ error: 'Невірний ключ доступу.' }, 401);
+      }
+      const expiry = String(Date.now() + ttl * 1000);
+      const response = json({ success: true });
+      response.cookies.set(cookieName, expiry + '.' + sign(expiry, secret), {
+        maxAge: ttl, path: '/', secure: true, httpOnly: true, sameSite: 'strict',
+      });
+      return response;
+    }
+    if (action === 'logout') {
+      const response = json({ success: true });
+      response.cookies.set(cookieName, '', { maxAge: 0, path: '/', secure: true, httpOnly: true, sameSite: 'strict' });
+      return response;
+    }
+    const details = cleanDetails(body.details);
+    if (action === 'submit') {
+      if (!valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
+      if (token) {
+        const updated = await database<Order[]>(
+          'flower_orders?stage=eq.draft&archived=eq.false&share_token=eq.' + token,
+          'PATCH', { details, stage: 'new', share_token: null, seen: false },
+        );
+        if (!updated.length) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
+      } else {
+        if (typeof id !== 'string' || !uuid.test(id)) return badRequest();
+        await database('flower_orders?on_conflict=id', 'POST', {
+          id, details, channel: body.channel === 'instagram' ? 'instagram' : 'website',
+        }).catch(async error => {
+          if (!(error instanceof Error) || error.message !== 'Storage status 409') throw error;
+        });
+      }
+      return json({ success: true });
+    }
+    if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
+    if (action === 'create') {
+      const draft = body.draft === true;
+      if (!draft && !valid(details)) return badRequest();
+      const [order] = await database<Order[]>('flower_orders', 'POST', {
+        details, stage: draft ? 'draft' : 'new', share_token: draft ? randomUUID() : null,
+        channel: option(body.channel, channels, 'unknown'),
+        customer_type: option(body.customer_type, customerTypes, 'unknown'), seen: true,
+      });
+      return json({ order });
+    }
+    if (typeof id !== 'string' || !uuid.test(id) || !Number.isSafeInteger(revision) || revision < 0) return badRequest();
+    let target = 'flower_orders?archived=eq.false&id=eq.' + id + '&revision=eq.' + revision;
+    let update;
+    if (action === 'update') {
+      const stage = option(body.stage, stages, 'new');
+      if (stage === 'draft') target += '&stage=eq.draft';
+      if (stage !== 'draft' && stage !== 'cancelled' && !valid(details)) return badRequest();
+      const payment = option(body.payment, payments, 'unpaid');
+      const advance = payment === 'partial' ? Number(body.advance) : null;
+      if (advance !== null && (!Number.isFinite(advance) || advance <= 0 || advance > 9999999999.99 ||
+        Math.abs(advance * 100 - Math.round(advance * 100)) > 0.0001)) return badRequest();
+      update = {
+        details, stage, payment, advance, seen: body.seen === true,
+        channel: option(body.channel, channels, 'unknown'),
+        customer_type: option(body.customer_type, customerTypes, 'unknown'),
+        ...(stage !== 'draft' ? { share_token: null } : {}),
+      };
+    } else if (action === 'archive' || action === 'cancel') {
+      update = {
+        details: {}, archived: true, share_token: null, advance: null, payment: 'unpaid',
+        ...(action === 'cancel' ? { stage: 'cancelled' } : {}),
+      };
+    } else {
+      return badRequest();
+    }
+    const [order] = await database<Order[]>(target, 'PATCH', update);
+    if (!order) return json({ error: 'Замовлення вже змінилося. Оновіть список і повторіть дію.' }, 409);
+    return json({ order });
+  } catch {
+    return json({ error: 'Не вдалося зберегти дані. Спробуйте ще раз.' }, 503);
+  }
+}
