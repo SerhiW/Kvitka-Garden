@@ -72,3 +72,15 @@
 .ko-order-form summary { cursor: pointer; font-weight: 600; }
 .ko-order-form details[open] > summary { margin-bottom: .7rem; }
 .ko-order-form .ko-send-order { width: 100%; text-align: center; }
+
+.ko-inline-map {
+  display: block;
+  width: 100%;
+  height: 17rem;
+  margin-top: .6rem;
+  border: 1px solid #e9e1d4;
+  border-radius: .6rem;
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+}
