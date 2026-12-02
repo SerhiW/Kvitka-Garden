@@ -133,7 +133,7 @@ function kyivDate(offset: number) {
 }
 
 const paymentPurpose
- = 'за квіти для найдорожчих';
+ = 'За квіти для найдорожчих';
 const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
@@ -395,12 +395,18 @@ export function AdminOrders() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<Order | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<'new' | 'personal' | null>(null);
   const [details, setDetails] = useState<Details>({});
   const [channel, setChannel] = useState<Order['channel']>('unknown');
   const [customer, setCustomer] = useState<Order['customer_type']>('unknown');
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(() => kyivDate(0));
   const [advance, setAdvance] = useState('');
+  const editorTitle = useRef<HTMLHeadingElement>(null);
+  const selectedId = selected?.id;
+
+  useEffect(() => {
+    if (creating || selectedId) editorTitle.current?.focus();
+  }, [creating, selectedId]);
 
   async function refresh() {
     const data = await api();
@@ -429,13 +435,23 @@ export function AdminOrders() {
   }
 
   function open(order: Order) {
-    setCreating(false);
+    setCreating(null);
     setSelected(order);
     setAdvance(order.advance === null ? '' : String(order.advance));
   }
 
   function share(token: string) {
     return window.location.origin + '/order#' + token;
+  }
+
+  function startOrder(mode: 'new' | 'personal') {
+    setSelected(null);
+    setCreating(mode);
+    setDetails(filter ? { date: filter } : {});
+    setChannel('unknown');
+    setCustomer('unknown');
+    setError('');
+    setNotice('');
   }
 
   return <main className="ko">
@@ -451,30 +467,37 @@ export function AdminOrders() {
       <button disabled={busy}>Увійти</button>
     </form> : <>
       <div className="ko-actions">
-        <button type="button" disabled={busy} onClick={() => {
-          setSelected(null); setCreating(true); setDetails({}); setChannel('unknown'); setCustomer('unknown');
-        }}>Нове замовлення</button>
+        <button type="button" disabled={busy} onClick={() => startOrder('new')}>Нове замовлення</button>
+        <button type="button" disabled={busy} onClick={() => startOrder('personal')}>Персональне замовлення</button>
         <button type="button" disabled={busy} onClick={() => void run(refresh)}>Оновити</button>
         <button type="button" disabled={busy} onClick={() => void run(async () => {
-          await api({ action: 'logout' }); setAuthenticated(false); setOrders([]); setStats([]); setSelected(null); setCreating(false);
+          await api({ action: 'logout' }); setAuthenticated(false); setOrders([]); setStats([]); setSelected(null); setCreating(null);
         })}>Вийти</button>
       </div>
-      {creating && <section className="ko-panel">
-        <h2>Нове замовлення</h2>
+      <section className="ko-panel">
+        <h2>Календар замовлень</h2>
+        <Calendar selected={filter} select={setFilter} orders={orders} />
+        <ul className="ko-list">
+          {orders.filter(order => !filter || order.details.date === filter).map(order => <li key={order.id}>
+            <button onClick={() => open(order)}>
+              {!order.seen && '● '}{order.details.date || 'Без дати'} {order.details.time} · {order.details.name || 'Без імені'} · {stages[order.stage]}
+            </button>
+          </li>)}
+        </ul>
+        {!orders.some(order => !filter || order.details.date === filter) && <p>Замовлень немає.</p>}
+      </section>
+      {creating && <section key={creating} className="ko-panel">
+        <h2 ref={editorTitle} tabIndex={-1}>{creating === 'personal' ? 'Персональне замовлення' : 'Нове замовлення'}</h2>
         <OrderFields value={details} change={setDetails} />
         <BouquetPhoto value={details.bouquetPhoto || ''} change={photo => setDetails(previous => ({ ...previous, bouquetPhoto: photo }))} />
         <Select label="Канал продажу" value={channel} options={channels} change={setChannel} />
         <Select label="Клієнт" value={customer} options={customerTypes} change={setCustomer} />
         <div className="ko-actions">
           <button disabled={busy} onClick={() => void run(async () => {
-            const data = await api({ action: 'create', details, channel, customer_type: customer });
+            const data = await api({ action: 'create', draft: creating === 'personal', details, channel, customer_type: customer });
             open(data.order); await refresh();
-          })}>Зберегти замовлення</button>
-          <button disabled={busy} onClick={() => void run(async () => {
-            const data = await api({ action: 'create', draft: true, details, channel, customer_type: customer });
-            open(data.order); await refresh();
-          })}>Створити посилання для клієнта</button>
-          <button onClick={() => setCreating(false)}>Закрити</button>
+          })}>{creating === 'personal' ? 'Створити посилання для клієнта' : 'Зберегти замовлення'}</button>
+          <button onClick={() => setCreating(null)}>Закрити</button>
         </div>
       </section>}
       {selected && <form className="ko-panel" onSubmit={event => {
@@ -484,7 +507,7 @@ export function AdminOrders() {
           open(data.order); setNotice('Зміни збережено.'); await refresh();
         });
       }}>
-        <h2>{stages[selected.stage]}</h2>
+        <h2 ref={editorTitle} tabIndex={-1}>{stages[selected.stage]}</h2>
         <OrderFields value={selected.details} change={value => setSelected({ ...selected, details: value })} />
         <BouquetPhoto key={selected.id} value={selected.details.bouquetPhoto || ''} change={photo => setSelected(previous => previous?.id === selected.id ? { ...previous, details: { ...previous.details, bouquetPhoto: photo } } : previous)} />
         <div className="ko-grid">
@@ -521,18 +544,6 @@ export function AdminOrders() {
         </div>
         <div className="ko-save"><button disabled={busy}>Зберегти дані</button></div>
       </form>}
-      <section className="ko-panel">
-        <h2>Календар замовлень</h2>
-        <Calendar selected={filter} select={setFilter} orders={orders} />
-        <ul className="ko-list">
-          {orders.filter(order => !filter || order.details.date === filter).map(order => <li key={order.id}>
-            <button onClick={() => open(order)}>
-              {!order.seen && '● '}{order.details.date || 'Без дати'} {order.details.time} · {order.details.name || 'Без імені'} · {stages[order.stage]}
-            </button>
-          </li>)}
-        </ul>
-        {!orders.some(order => !filter || order.details.date === filter) && <p>Замовлень немає.</p>}
-      </section>
       <section className="ko-panel">
         <h2>Статистика замовлень</h2>
         <table><thead><tr><th>Канал</th><th>Клієнт</th><th>Замовлень</th></tr></thead>
