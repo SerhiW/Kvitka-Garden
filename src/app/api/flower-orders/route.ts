@@ -169,7 +169,7 @@ export async function POST(request: Request) {
     }
     const details = cleanDetails(body.details);
     if (action === 'submit') {
-      if (details.consent !== 'yes' || !valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
+      if (!valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
       if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) return badRequest();
       delete details.orderTotal;
       delete details.bouquetPhoto;
