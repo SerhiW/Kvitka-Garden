@@ -66,7 +66,9 @@
   border-radius: .5rem;
 }
 .ko-order-options input { width: 1rem; min-height: 1rem; }
-.ko-order-date { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr; gap: .6rem; }
+.ko-date-options button[aria-pressed="false"] { background: #f3f1e9; color: #415425; }
+.ko-order-date { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.ko-order-date label:has(input[type="date"]) { grid-column: 1 / -1; }
 .ko-order-date input, .ko-order-date select { min-width: 0; }
 .ko-order-form details { border-top: 1px solid #e9e1d4; padding: .8rem 0; }
 .ko-order-form summary { cursor: pointer; font-weight: 600; }

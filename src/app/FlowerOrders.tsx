@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from './flower-order-fields';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
@@ -44,11 +44,12 @@ function OrderFields({ value, change, required }: {
   const cardChoice = value.cardChoice || (value.card ? 'yes' : 'no');
   const timeOptions = value.time && !times.includes(value.time) ? [...times, value.time].sort() : times;
   const order = ['name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
-    'address', 'addressExtra', 'mapPin', 'date', 'time', 'bouquet', 'cardChoice', 'card', 'comment', 'consent'];
+    'address', 'addressExtra', 'mapPin', 'date', 'time', 'bouquet', 'budgetMin', 'budgetMax', 'wishes', 'orderTotal', 'bouquetPhoto', 'cardChoice', 'card', 'comment', 'consent'];
   const sortedFields = [...fields].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
 
   return <div className="ko-grid">
     {sortedFields.filter(([key]) => {
+      if (key === 'bouquetPhoto') return false;
       if (key === 'address' || key === 'addressExtra' || key === 'mapPin' || key === 'recipientType') return value.method === 'delivery';
       if (key === 'recipient' || key === 'recipientPhone') return value.method === 'delivery' && recipient === 'other';
       if (key === 'card') return cardChoice === 'yes';
@@ -66,7 +67,7 @@ function OrderFields({ value, change, required }: {
               .map(([id, name]) => <option value={id} key={id}>{name}</option>)}
           </select> : key === 'card' || key === 'comment' ?
             <textarea rows={2} maxLength={max} required={mandatory} value={selected} onChange={event => set(event.target.value)} /> :
-            <input type={type} maxLength={max} required={mandatory}
+            <input type={type} inputMode={key === 'orderTotal' ? 'decimal' : undefined} maxLength={max} required={mandatory}
               placeholder={key === 'name' ? '@username або ім’я' : key === 'mapPin' ? 'https://maps.app.goo.gl/…' : undefined}
               value={selected} onChange={event => set(event.target.value)} />}
         </label>
@@ -87,7 +88,52 @@ function Select<T extends string>({ label, value, options, change }: {
   </select></label>;
 }
 
-const paymentPurpose = 'за квіти для найдорожчих';
+function BouquetPhoto({ value, change }: { value: string; change: (value: string) => void }) {
+  const [status, setStatus] = useState('');
+  const version = useRef(0);
+  async function attach(file?: File) {
+    const current = ++version.current;
+    if (!file) return;
+    setStatus('Готуємо фото…');
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { bitmap.close(); throw new Error(); }
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      let photo = canvas.toDataURL('image/jpeg', .75);
+      if (photo.length > 90000) photo = canvas.toDataURL('image/jpeg', .42);
+      if (photo.length > 90000) throw new Error();
+      if (current === version.current) { change(photo); setStatus('Фото готове. Збережіть замовлення.'); }
+    } catch {
+      if (current === version.current) setStatus('Не вдалося додати фото. Спробуйте інший файл.');
+    }
+  }
+  return <div>
+    <label>Фото букета<input type="file" accept="image/*" onChange={e => {
+      void attach(e.target.files?.[0]); e.target.value = '';
+    }} /></label>
+    {value && <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={value} alt="Фото букета" width={160} />
+      <button type="button" onClick={() => { ++version.current; change(''); setStatus(''); }}>Прибрати фото</button>
+    </>}
+    {status && <p role="status">{status}</p>}
+  </div>;
+}
+
+function kyivDate(offset: number) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts();
+  const part = (key: string) => Number(parts.find(entry => entry.type === key)?.value);
+  return new Date(Date.UTC(part('year'), part('month') - 1, part('day') + offset)).toISOString().slice(0, 10);
+}
+
+const paymentPurpose
+ = 'за квіти для найдорожчих';
 const instagramDirect = 'https://ig.me/m/kvitka.garden';
 const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
@@ -104,6 +150,9 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [pin, setPin] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [customDate, setCustomDate] = useState(false);
+  const dateInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const share = window.location.hash.slice(1);
@@ -114,7 +163,9 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     setRequestId(crypto.randomUUID());
     setToken(share);
     if (!share) {
-      if (instagram) setDetails({ ...customerDefaults, name: instagram });
+      const bouquet = params.get('bouquet')?.trim().slice(0, 300);
+      setHelp(params.get('mode') === 'help');
+      setDetails({ ...customerDefaults, name: instagram, bouquet });
       setBusy(false);
       return;
     }
@@ -125,6 +176,8 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
         cardChoice: draft.cardChoice || (draft.card ? 'yes' : 'no'),
       });
       setPin(Boolean(draft.mapPin));
+      setHelp(Boolean(draft.budgetMin || draft.budgetMax || draft.wishes));
+      setCustomDate(Boolean(draft.date && ![kyivDate(0), kyivDate(1)].includes(draft.date)));
     }).catch(reason => {
       setBlocked(true);
       setError(message(reason));
@@ -146,10 +199,19 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (help && details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) {
+      setError('Бюджет «від» має бути меншим або дорівнювати бюджету «до».');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await api({ action: 'submit', details, token, id: requestId, channel });
+      const submitted = { ...details };
+      delete submitted.orderTotal;
+      delete submitted.bouquetPhoto;
+      if (!help) { delete submitted.budgetMin; delete submitted.budgetMax; delete submitted.wishes; }
+      if (help && !submitted.bouquet) submitted.bouquet = 'Підберіть мені букет';
+      await api({ action: 'submit', details: submitted, token, id: requestId, channel });
       setSaved(true);
     } catch (reason) {
       setError(message(reason));
@@ -159,6 +221,8 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [hour, minute] = (details.time || ':').split(':');
   const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
   const delivery = details.method === 'delivery';
+  const today = kyivDate(0);
+  const tomorrow = kyivDate(1);
 
   return <main className="ko ko-client">
     <header className="ko-order-brand">
@@ -172,6 +236,32 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     </div> :
       <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
+          {details.bouquet && <section>
+            <h2>Обраний букет</h2>
+            <p>{details.bouquet}</p>
+            {details.bouquetPhoto && <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={details.bouquetPhoto} alt="Обраний букет" width={180} />
+            </>}
+          </section>}
+          {!details.bouquet && details.bouquetPhoto && <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={details.bouquetPhoto} alt="Букет до замовлення" width={180} />
+          </>}
+          {!details.bouquet && <label className="ko-check">
+            <input type="checkbox" checked={help} onChange={e => setHelp(e.target.checked)} /> Підберіть мені букет
+          </label>}
+          {help && <section>
+            <h2>Бюджет і побажання</h2>
+            <div className="ko-grid">
+              <label>Від, грн<input type="number" min="0" max="99999999" step="1" value={details.budgetMin || ''}
+                onChange={e => change('budgetMin', e.target.value)} /></label>
+              <label>До, грн<input type="number" min="0" max="99999999" step="1" value={details.budgetMax || ''}
+                onChange={e => change('budgetMax', e.target.value)} /></label>
+            </div>
+            <label>Побажання<textarea rows={2} maxLength={500} value={details.wishes || ''}
+              placeholder="Колір, нагода або улюблені квіти" onChange={e => change('wishes', e.target.value)} /></label>
+          </section>}
           <section>
             <h2>Замовник</h2>
             <div className="ko-grid">
@@ -227,8 +317,25 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
           </section>}
           <section>
             <h2>Дата й час</h2>
+            <div className="ko-actions ko-date-options" role="group" aria-label="Швидкий вибір дати">
+              <button type="button" aria-pressed={!customDate && details.date === today} onClick={() => {
+                setCustomDate(false); change('date', kyivDate(0));
+              }}>Сьогодні</button>
+              <button type="button" aria-pressed={!customDate && details.date === tomorrow} onClick={() => {
+                setCustomDate(false); change('date', kyivDate(1));
+              }}>Завтра</button>
+              <button type="button" aria-pressed={customDate} onClick={() => {
+                if (!customDate) change('date', '');
+                setCustomDate(true);
+                requestAnimationFrame(() => {
+                  const input = dateInput.current;
+                  input?.focus();
+                });
+              }}>Інша дата</button>
+            </div>
             <div className="ko-order-date">
-              <label>Дата<input type="date" value={details.date || ''} onChange={e => change('date', e.target.value)} /></label>
+              {customDate && <label>Дата<input ref={dateInput} type="date" min={today} required value={details.date || ''}
+                onChange={e => change('date', e.target.value)} /></label>}
               <label>Години<select value={hour} onChange={e => change('time', e.target.value ? e.target.value + ':' + (minute || '00') : '')}>
                 <option value="">—</option>
                 {hours.map(value => <option key={value}>{value}</option>)}
@@ -238,6 +345,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
                 {availableMinutes.map(value => <option key={value}>{value}</option>)}
               </select></label>
             </div>
+            {delivery && <p>Доставку на точний час узгоджуємо заздалегідь. Якщо це неможливо, доставимо якомога ближче до бажаного часу.</p>}
           </section>
           <section>
             <h2>Реквізити для оплати</h2>
@@ -245,10 +353,10 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               <p>IBAN <strong>{bankAccount}</strong></p>
               <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
             </div> : <p>Реквізити надішлемо після підтвердження замовлення.</p>}
-            <div className="ko-actions">
-              <p>Призначення платежу — {paymentPurpose}</p>
-              <button type="button" onClick={() => void copy(paymentPurpose, 'Призначення')}>Скопіювати призначення</button>
-            </div>
+            <p>Працюємо за передоплатою. Якщо ви отримуєте букет самі, передоплата становить 200 грн. Якщо букет отримує інша людина, потрібна повна передоплата.</p>
+            {details.orderTotal ? <p>Погоджена вартість букета — <strong>{details.orderTotal} грн</strong>.</p>
+              : <p>Вартість букета повідомимо в чаті.</p>}
+            <p>Призначення платежу — {paymentPurpose}</p>
             {copyStatus && <p role="status">{copyStatus}</p>}
             <p>Після оплати надішліть скриншот підтвердження в Instagram.</p>
             <a href={instagramDirect} target="_blank" rel="noreferrer">Перейти в Instagram Direct</a>
@@ -347,6 +455,7 @@ export function AdminOrders() {
       {creating && <section className="ko-panel">
         <h2>Нове замовлення</h2>
         <OrderFields value={details} change={setDetails} />
+        <BouquetPhoto value={details.bouquetPhoto || ''} change={photo => setDetails(previous => ({ ...previous, bouquetPhoto: photo }))} />
         <Select label="Канал продажу" value={channel} options={channels} change={setChannel} />
         <Select label="Клієнт" value={customer} options={customerTypes} change={setCustomer} />
         <div className="ko-actions">
@@ -370,6 +479,7 @@ export function AdminOrders() {
       }}>
         <h2>{stages[selected.stage]}</h2>
         <OrderFields value={selected.details} change={value => setSelected({ ...selected, details: value })} />
+        <BouquetPhoto key={selected.id} value={selected.details.bouquetPhoto || ''} change={photo => setSelected(previous => previous?.id === selected.id ? { ...previous, details: { ...previous.details, bouquetPhoto: photo } } : previous)} />
         <div className="ko-grid">
           <Select label="Статус замовлення" value={selected.stage}
             options={selected.share_token ? stages : {
