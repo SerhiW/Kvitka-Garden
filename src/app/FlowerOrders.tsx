@@ -134,7 +134,6 @@ function kyivDate(offset: number) {
 
 const paymentPurpose
  = 'за квіти для найдорожчих';
-const instagramDirect = 'https://ig.me/m/kvitka.garden';
 const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
@@ -150,7 +149,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [pin, setPin] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [hasDraftPreferences, setHasDraftPreferences] = useState(false);
   const [customDate, setCustomDate] = useState(false);
   const dateInput = useRef<HTMLInputElement>(null);
 
@@ -164,7 +163,6 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     setToken(share);
     if (!share) {
       const bouquet = params.get('bouquet')?.trim().slice(0, 300);
-      setHelp(params.get('mode') === 'help');
       setDetails({ ...customerDefaults, name: instagram, bouquet });
       setBusy(false);
       return;
@@ -176,7 +174,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
         cardChoice: draft.cardChoice || (draft.card ? 'yes' : 'no'),
       });
       setPin(Boolean(draft.mapPin));
-      setHelp(Boolean(draft.budgetMin || draft.budgetMax || draft.wishes));
+      setHasDraftPreferences(Boolean(draft.budgetMin || draft.budgetMax || draft.wishes));
       setCustomDate(Boolean(draft.date && ![kyivDate(0), kyivDate(1)].includes(draft.date)));
     }).catch(reason => {
       setBlocked(true);
@@ -199,7 +197,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (help && details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) {
+    if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) {
       setError('Бюджет «від» має бути меншим або дорівнювати бюджету «до».');
       return;
     }
@@ -209,8 +207,6 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
       const submitted = { ...details };
       delete submitted.orderTotal;
       delete submitted.bouquetPhoto;
-      if (!help) { delete submitted.budgetMin; delete submitted.budgetMax; delete submitted.wishes; }
-      if (help && !submitted.bouquet) submitted.bouquet = 'Підберіть мені букет';
       await api({ action: 'submit', details: submitted, token, id: requestId, channel });
       setSaved(true);
     } catch (reason) {
@@ -248,10 +244,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={details.bouquetPhoto} alt="Букет до замовлення" width={180} />
           </>}
-          {!details.bouquet && <label className="ko-check">
-            <input type="checkbox" checked={help} onChange={e => setHelp(e.target.checked)} /> Підберіть мені букет
-          </label>}
-          {help && <section>
+          {hasDraftPreferences && <section>
             <h2>Бюджет і побажання</h2>
             <div className="ko-grid">
               <label>Від, грн<input type="number" min="0" max="99999999" step="1" value={details.budgetMin || ''}
@@ -298,7 +291,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             </fieldset>
             <section>
               <h2>Адреса доставки</h2>
-              <label>Населений пункт, вулиця, будинок (якщо відомі)<input value={details.address || ''} maxLength={300}
+              <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
                 onChange={e => change('address', e.target.value)} /></label>
               <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
                 onChange={e => change('addressExtra', e.target.value)} /></label>
@@ -353,13 +346,28 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               <p>IBAN <strong>{bankAccount}</strong></p>
               <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
             </div> : <p>Реквізити надішлемо після підтвердження замовлення.</p>}
-            <p>Працюємо за передоплатою. Якщо ви отримуєте букет самі, передоплата становить 200 грн. Якщо букет отримує інша людина, потрібна повна передоплата.</p>
-            {details.orderTotal ? <p>Погоджена вартість букета — <strong>{details.orderTotal} грн</strong>.</p>
-              : <p>Вартість букета повідомимо в чаті.</p>}
-            <p>Призначення платежу — {paymentPurpose}</p>
             {copyStatus && <p role="status">{copyStatus}</p>}
-            <p>Після оплати надішліть скриншот підтвердження в Instagram.</p>
-            <a href={instagramDirect} target="_blank" rel="noreferrer">Перейти в Instagram Direct</a>
+            <div className="ko-payment-notes">
+              <div>
+                <h3>Передоплата</h3>
+                <ul>
+                  <li><strong>200 грн</strong>, якщо ви отримуєте букет самі.</li>
+                  <li><strong>Повна передоплата</strong>, якщо букет отримує інша людина.</li>
+                </ul>
+              </div>
+              <div>
+                <h3>Вартість букета</h3>
+                <p>{details.orderTotal ? <strong>{details.orderTotal} грн</strong> : 'Вартість букета повідомимо в чаті.'}</p>
+              </div>
+              <div>
+                <h3>Призначення платежу</h3>
+                <p>{paymentPurpose}</p>
+              </div>
+              <div>
+                <h3>Підтвердження оплати</h3>
+                <p>Після оплати надішліть скриншот підтвердження в чаті.</p>
+              </div>
+            </div>
           </section>
           <section>
             <h2>Листівка й коментар</h2>

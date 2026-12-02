@@ -74,6 +74,11 @@
 .ko-order-form summary { cursor: pointer; font-weight: 600; }
 .ko-order-form details[open] > summary { margin-bottom: .7rem; }
 .ko-order-form .ko-send-order { width: 100%; text-align: center; }
+.ko-payment-notes { margin-top: .8rem; }
+.ko-payment-notes > div { padding: .75rem 0; border-top: 1px solid #e9e1d4; }
+.ko-payment-notes h3 { margin: 0 0 .25rem; font-weight: 700; }
+.ko-payment-notes p, .ko-payment-notes ul { margin: 0; }
+.ko-payment-notes li + li { margin-top: .25rem; }
 
 .ko-inline-map {
   display: block;
