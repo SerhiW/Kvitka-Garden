@@ -64,6 +64,18 @@ function cleanDetails(input: unknown): Details {
     const value = source[key];
     if (typeof value === 'string' && value.trim()) details[key] = value.trim().slice(0, limit);
   }
+  for (const key of ['budgetMin', 'budgetMax'] as const) {
+    const value = details[key];
+    if (value && !/^\d{1,8}$/.test(value)) delete details[key];
+  }
+  if (details.orderTotal) {
+    const amount = details.orderTotal.replace(',', '.');
+    if (/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) details.orderTotal = amount;
+    else delete details.orderTotal;
+  }
+  if (details.bouquetPhoto && !/^data:image\/jpeg;base64,[\w+/]+={0,2}$/.test(details.bouquetPhoto)) {
+    delete details.bouquetPhoto;
+  }
   if (details.method !== 'pickup' && details.method !== 'delivery') delete details.method;
   if (details.recipientType !== 'self' && details.recipientType !== 'other') delete details.recipientType;
   if (details.consent !== 'yes') delete details.consent;
@@ -125,7 +137,7 @@ export async function POST(request: Request) {
   if (request.headers.get('x-kvitka-request') !== '1') return badRequest();
   try {
     const raw = await request.text();
-    if (raw.length > 12000) return badRequest();
+    if (raw.length > (isAdmin(request) ? 110000 : 12000)) return badRequest();
     let body;
     try { body = JSON.parse(raw); } catch { return badRequest(); }
     if (!body || typeof body !== 'object') return badRequest();
@@ -158,9 +170,18 @@ export async function POST(request: Request) {
     const details = cleanDetails(body.details);
     if (action === 'submit') {
       if (details.consent !== 'yes' || !valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
+      if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) return badRequest();
+      delete details.orderTotal;
+      delete details.bouquetPhoto;
       if (token) {
+        const draftQuery = 'flower_orders?stage=eq.draft&archived=eq.false&share_token=eq.' + token;
+        const [draft] = await database<Pick<Order, 'details' | 'revision'>[]>(draftQuery + '&select=details,revision');
+        if (!draft) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
+        const { orderTotal, bouquetPhoto } = draft.details;
+        if (orderTotal) details.orderTotal = orderTotal;
+        if (bouquetPhoto) details.bouquetPhoto = bouquetPhoto;
         const updated = await database<Order[]>(
-          'flower_orders?stage=eq.draft&archived=eq.false&share_token=eq.' + token,
+          draftQuery + '&revision=eq.' + draft.revision,
           'PATCH', { details, stage: 'new', share_token: null, seen: false },
         );
         if (!updated.length) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
