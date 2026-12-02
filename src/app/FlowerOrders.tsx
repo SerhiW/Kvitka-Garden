@@ -378,8 +378,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             <label>Додатковий коментар<textarea placeholder="За потреби…" rows={3} maxLength={500}
               value={details.comment || ''} onChange={e => change('comment', e.target.value)} /></label>
           </section>
-          <label className="ko-check"><input type="checkbox" required checked={details.consent === 'yes'}
-            onChange={e => change('consent', e.target.checked ? 'yes' : '')} /> Погоджуюся на обробку даних для виконання замовлення</label>
+          <p>Використовуємо надані дані для оформлення та виконання замовлення.</p>
           <button className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
         </fieldset>
       </form>}
