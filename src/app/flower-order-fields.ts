@@ -30,7 +30,7 @@ export const stages = {
   completed: 'Виконане', cancelled: 'Скасоване',
 };
 export const channels = {
-  unknown: 'Не вказано', instagram: 'Instagram', website: 'Сайт',
+  unknown: 'Не вказано', instagram: 'Інстаграм', viber: 'Вайбер', website: 'Сайт',
   maps: 'Google Maps', google: 'Google пошук', shop: 'Квіткарня', phone: 'Телефон', recommendation: 'Рекомендація', other: 'Інше',
 };
 export const customerTypes = { unknown: 'Не вказано', first: 'Новий', repeat: 'Постійний' };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { channels, customerTypes, payments, stages, type Order } from './flower-order-fields';
+import { channels, customerTypes, payments, type Order } from './flower-order-fields';
 
 export const money = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' });
 export const total = (details: Order['details']) => details.orderTotal || details.deliveryFee
@@ -26,8 +26,6 @@ export function OrderSummary({ order }: { order: Order }) {
       ['Номер', '№' + orderNumber(order)],
       ['Створено', order.created_at && new Date(order.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' })],
       ['Дата та час', [details.date && displayDate(details.date), details.time].filter(Boolean).join(' · ')],
-      ['Статус', stages[order.stage]],
-      ['Перевірка', order.seen ? 'Опрацьовано' : 'Неопрацьовано'],
       ['Замовник', details.name],
       ['Телефон замовника', details.phone && <a href={'tel:' + details.phone}>{details.phone}</a>],
       ['Спосіб отримання', details.method === 'delivery' ? 'Доставка' : details.method === 'pickup' ? 'Самовивіз' : ''],

@@ -116,3 +116,13 @@
   .ko-receipt h1, .ko-receipt h2 { font-size: 12pt; margin: 0 0 2mm; }
   .ko-receipt .ko-summary > div { break-inside: avoid; }
 }
+
+.ko-admin-create { display: grid; gap: .55rem; margin-bottom: .8rem; }
+.ko-admin-create > button { justify-self: start; }
+.ko-choice-group { margin: .8rem 0; }
+.ko-stats-dialog { margin: auto; padding: 1rem; width: min(48rem, calc(100% - 1rem)); max-height: 90dvh; overflow: auto; border-radius: .7rem; background: #fff; color: #25241e; }
+.ko-stats-dialog::backdrop { background: rgb(29 32 22 / .52); }
+.ko button.ko-payment-unpaid { background: #9d3038; color: #fff; }
+.ko button.ko-payment-partial { background: #f3c857; color: #25241e; }
+.ko button.ko-payment-paid { background: #35694a; color: #fff; }
+.ko-payment-actions button[aria-pressed="true"] { outline: 2px solid #25241e; outline-offset: 2px; }

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { channels, customerTypes, fields, payments, stages, type Details, type Order } from './flower-order-fields';
-import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
+import { channels, customerTypes, payments, type Details, type Order } from './flower-order-fields';
+import { displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
 import './flower-orders.css';
@@ -23,71 +23,6 @@ async function api(body?: object) {
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Спробуйте ще раз.';
-}
-
-const optionsByField = {
-  method: [['pickup', 'Самовивіз'], ['delivery', 'Доставка']],
-  recipientType: [['self', 'Отримувати буду я'], ['other', 'Інша людина']],
-  cardChoice: [['no', 'Ні'], ['yes', 'Так']],
-  consent: [['yes', 'Погоджено']],
-};
-
-const pickupMaps = 'https://www.google.com/maps/search/?api=1&query=Kvitka+Coffee+Flowers+Trakt+Hlynianskyi+1E+Lviv';
-const times = Array.from({ length: 288 }, (_, index) =>
-  String(Math.floor(index / 12)).padStart(2, '0') + ':' + String((index % 12) * 5).padStart(2, '0'),
-);
-
-function OrderFields({ value, change, required }: {
-  value: Details; change: (value: Details) => void; required?: boolean;
-}) {
-  const recipient = value.recipientType || (value.recipient || value.recipientPhone ? 'other' : '');
-  const cardChoice = value.cardChoice || (value.card ? 'yes' : 'no');
-  const timeOptions = value.time && !times.includes(value.time) ? [...times, value.time].sort() : times;
-  const order = ['name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
-    'address', 'addressExtra', 'mapPin', 'date', 'time', 'bouquet', 'budgetMin', 'budgetMax', 'wishes', 'orderTotal', 'deliveryFee', 'bouquetPhoto', 'cardChoice', 'card', 'comment', 'internalNote', 'consent'];
-  const sortedFields = [...fields].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
-
-  return <div className="ko-grid">
-    {sortedFields.filter(([key]) => {
-      if (key === 'bouquetPhoto' || key === 'consent') return false;
-      if (key === 'deliveryFee') return value.method === 'delivery';
-      if (key === 'address' || key === 'addressExtra' || key === 'mapPin' || key === 'recipientType') return value.method === 'delivery';
-      if (key === 'recipient' || key === 'recipientPhone') return value.method === 'delivery' && recipient === 'other';
-      if (key === 'card') return cardChoice === 'yes';
-      return true;
-    }).map(([key, label, type, max]) => {
-      const mandatory = required && ['name', 'phone', 'method', 'date', 'address',
-        'recipientType', 'recipient', 'recipientPhone', 'card'].includes(key);
-      const selected = key === 'recipientType' ? recipient : key === 'cardChoice' ? cardChoice : value[key] || '';
-      const set = (text: string) => change({ ...value, [key]: text });
-      return <div key={key}>
-        <label>{label}
-          {type === 'select' || type === 'time' ? <select value={selected} required={mandatory} onChange={event => set(event.target.value)}>
-            <option value="">{key === 'time' ? 'Оберіть бажаний час' : 'Оберіть варіант'}</option>
-            {(type === 'time' ? timeOptions.map(time => [time, time]) : optionsByField[key as keyof typeof optionsByField])
-              .map(([id, name]) => <option value={id} key={id}>{name}</option>)}
-          </select> : key === 'card' || key === 'comment' || key === 'internalNote' ?
-            <textarea rows={2} maxLength={max} required={mandatory} value={selected} onChange={event => set(event.target.value)} /> :
-            <input type={type} inputMode={key === 'orderTotal' || key === 'deliveryFee' ? 'decimal' : undefined} maxLength={max} required={mandatory}
-              placeholder={key === 'name' ? '@username або ім’я' : key === 'mapPin' ? 'https://maps.app.goo.gl/…' : undefined}
-              value={selected} onChange={event => set(event.target.value)} />}
-        </label>
-        {key === 'method' && value.method === 'pickup' &&
-          <p>Львів, вул. Тракт Глинянський, 1Е. <a href={pickupMaps} target="_blank" rel="noreferrer">Відкрити карту</a></p>}
-        {key === 'mapPin' && <details><summary>Позначити місце на карті</summary>
-          <OrderMap value={selected} change={set} />
-        </details>}
-      </div>;
-    })}
-  </div>;
-}
-
-function Select<T extends string>({ label, value, options, change }: {
-  label: string; value: T; options: Partial<Record<T, string>>; change: (value: T) => void;
-}) {
-  return <label>{label}<select value={value} onChange={event => change(event.target.value as T)}>
-    {Object.entries(options).map(([key, name]) => <option value={key} key={key}>{String(name)}</option>)}
-  </select></label>;
 }
 
 function BouquetPhoto({ value, change }: { value: string; change: (value: string) => void }) {
@@ -140,6 +75,125 @@ const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
+type ChangeDetail = (key: keyof Details, value: string) => void;
+
+function CustomerFields({ details, change, phoneRequired, allowPast }: {
+  details: Details; change: ChangeDetail; phoneRequired?: boolean; allowPast?: boolean;
+}) {
+  const [showPin, setShowPin] = useState(false);
+  const [showDate, setShowDate] = useState(false);
+  const dateInput = useRef<HTMLInputElement>(null);
+  const [hour, minute] = (details.time || ':').split(':');
+  const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
+  const delivery = details.method === 'delivery';
+  const today = kyivDate(0);
+  const tomorrow = kyivDate(1);
+
+  const pin = showPin || Boolean(details.mapPin);
+  const customDate = showDate || Boolean(details.date && ![today, tomorrow].includes(details.date));
+  return <>
+    <section>
+      <h2>Замовник</h2>
+      <div className="ko-grid">
+        <label>Ім’я або Instagram<input value={details.name || ''} maxLength={100} autoComplete="name"
+          placeholder="@username або ім’я" onChange={e => change('name', e.target.value)} /></label>
+        <label>Номер телефону<input type="tel" value={details.phone || ''} maxLength={30}
+          autoComplete="tel" required={phoneRequired} pattern=".*[0-9].*" onChange={e => change('phone', e.target.value)} /></label>
+      </div>
+    </section>
+    <fieldset>
+      <legend>Спосіб отримання</legend>
+      <div className="ko-order-options">
+        <label><input type="radio" name="method" checked={delivery}
+          onChange={() => change('method', 'delivery')} /> Доставка</label>
+        <label><input type="radio" name="method" checked={!delivery}
+          onChange={() => change('method', 'pickup')} /> Самовивіз</label>
+      </div>
+    </fieldset>
+    {delivery ? <>
+      <fieldset>
+        <legend>Отримувач</legend>
+        <div className="ko-order-options">
+          <label><input type="radio" name="recipientType" checked={details.recipientType === 'self'}
+            onChange={() => change('recipientType', 'self')} /> Отримувати буду я</label>
+          <label><input type="radio" name="recipientType" checked={details.recipientType === 'other'}
+            onChange={() => change('recipientType', 'other')} /> Отримувач — інша особа</label>
+        </div>
+        {details.recipientType === 'other' && <div className="ko-grid">
+          <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100}
+            onChange={e => change('recipient', e.target.value)} /></label>
+          <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30}
+            onChange={e => change('recipientPhone', e.target.value)} /></label>
+        </div>}
+      </fieldset>
+      <section>
+        <h2>Адреса доставки</h2>
+        <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
+          onChange={e => change('address', e.target.value)} /></label>
+        <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
+          onChange={e => change('addressExtra', e.target.value)} /></label>
+        <label className="ko-check"><input type="checkbox" checked={pin} onChange={e => {
+          setShowPin(e.target.checked);
+          if (!e.target.checked) change('mapPin', '');
+        }} /> Позначити місце доставки на карті</label>
+        {pin && <OrderMap value={details.mapPin || ''} change={url => change('mapPin', url)} />}
+      </section>
+    </> : <section>
+      <h2>Адреса самовивозу</h2>
+      <p>Львів, вул. Тракт Глинянський, 1Е.</p>
+      <iframe className="ko-inline-map" title="Карта самовивозу Kvitka Garden" loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+        src="https://maps.google.com/maps?q=Львів,%20вул.%20Тракт%20Глинянський,%201Е&z=16&output=embed" />
+    </section>}
+    <section>
+      <h2>Дата й час</h2>
+      <div className="ko-actions ko-date-options" role="group" aria-label="Швидкий вибір дати">
+        <button type="button" aria-pressed={!customDate && details.date === today} onClick={() => {
+          setShowDate(false); change('date', kyivDate(0));
+        }}>Сьогодні</button>
+        <button type="button" aria-pressed={!customDate && details.date === tomorrow} onClick={() => {
+          setShowDate(false); change('date', kyivDate(1));
+        }}>Завтра</button>
+        <button type="button" aria-pressed={customDate} onClick={() => {
+          if (!customDate) change('date', '');
+          setShowDate(true);
+          requestAnimationFrame(() => {
+            const input = dateInput.current;
+            input?.focus();
+          });
+        }}>Інша дата</button>
+      </div>
+      <div className="ko-order-date">
+        {customDate && <label>Дата<input ref={dateInput} type="date" min={allowPast ? undefined : today} required={phoneRequired} value={details.date || ''}
+          onChange={e => change('date', e.target.value)} /></label>}
+        <label>Години<select value={hour} onChange={e => change('time', e.target.value ? e.target.value + ':' + (minute || '00') : '')}>
+          <option value="">—</option>
+          {hours.map(value => <option key={value}>{value}</option>)}
+        </select></label>
+        <label>Хвилини<select value={minute} onChange={e => change('time', e.target.value ? (hour || '12') + ':' + e.target.value : '')}>
+          <option value="">—</option>
+          {availableMinutes.map(value => <option key={value}>{value}</option>)}
+        </select></label>
+      </div>
+      {delivery && <p>Доставку на точний час узгоджуємо заздалегідь. Якщо це неможливо, доставимо якомога ближче до бажаного часу.</p>}
+    </section>
+  </>;
+}
+
+function OrderCardFields({ details, change }: { details: Details; change: ChangeDetail }) {
+  return <>
+    <section>
+      <h2>Листівка й коментар</h2>
+      <label className="ko-check"><input type="checkbox" checked={details.cardChoice === 'yes'}
+        onChange={e => change('cardChoice', e.target.checked ? 'yes' : 'no')} /> Так, додати листівку</label>
+      {details.cardChoice === 'yes' && <label>Текст листівки<textarea rows={3} maxLength={300}
+        value={details.card || ''} onChange={e => change('card', e.target.value)} /></label>}
+      <label>Додатковий коментар<textarea placeholder="За потреби…" rows={3} maxLength={500}
+        value={details.comment || ''} onChange={e => change('comment', e.target.value)} /></label>
+    </section>
+  </>;
+}
+
 export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [details, setDetails] = useState<Details>(customerDefaults);
   const [token, setToken] = useState('');
@@ -150,10 +204,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
-  const [pin, setPin] = useState(false);
   const [hasDraftPreferences, setHasDraftPreferences] = useState(false);
-  const [customDate, setCustomDate] = useState(false);
-  const dateInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const share = window.location.hash.slice(1);
@@ -175,9 +226,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
         recipientType: draft.recipientType || (draft.recipient || draft.recipientPhone ? 'other' : 'self'),
         cardChoice: draft.cardChoice || (draft.card ? 'yes' : 'no'),
       });
-      setPin(Boolean(draft.mapPin));
       setHasDraftPreferences(Boolean(draft.budgetMin || draft.budgetMax || draft.wishes));
-      setCustomDate(Boolean(draft.date && ![kyivDate(0), kyivDate(1)].includes(draft.date)));
     }).catch(reason => {
       setBlocked(true);
       setError(message(reason));
@@ -216,12 +265,6 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     } finally { setBusy(false); }
   }
 
-  const [hour, minute] = (details.time || ':').split(':');
-  const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
-  const delivery = details.method === 'delivery';
-  const today = kyivDate(0);
-  const tomorrow = kyivDate(1);
-
   return <main className="ko ko-client">
     <header className="ko-order-brand">
       <a href="https://www.kvitka.lviv.ua/">Kvitka.garden</a>
@@ -257,91 +300,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             <label>Побажання<textarea rows={2} maxLength={500} value={details.wishes || ''}
               placeholder="Колір, нагода або улюблені квіти" onChange={e => change('wishes', e.target.value)} /></label>
           </section>}
-          <section>
-            <h2>Замовник</h2>
-            <div className="ko-grid">
-              <label>Ім’я або Instagram<input value={details.name || ''} maxLength={100} autoComplete="name"
-                placeholder="@username або ім’я" onChange={e => change('name', e.target.value)} /></label>
-              <label>Номер телефону<input type="tel" value={details.phone || ''} maxLength={30}
-                autoComplete="tel" required pattern=".*[0-9].*" onChange={e => change('phone', e.target.value)} /></label>
-            </div>
-          </section>
-          <fieldset>
-            <legend>Спосіб отримання</legend>
-            <div className="ko-order-options">
-              <label><input type="radio" name="method" checked={delivery}
-                onChange={() => change('method', 'delivery')} /> Доставка</label>
-              <label><input type="radio" name="method" checked={!delivery}
-                onChange={() => change('method', 'pickup')} /> Самовивіз</label>
-            </div>
-          </fieldset>
-          {delivery ? <>
-            <fieldset>
-              <legend>Отримувач</legend>
-              <div className="ko-order-options">
-                <label><input type="radio" name="recipientType" checked={details.recipientType === 'self'}
-                  onChange={() => change('recipientType', 'self')} /> Отримувати буду я</label>
-                <label><input type="radio" name="recipientType" checked={details.recipientType === 'other'}
-                  onChange={() => change('recipientType', 'other')} /> Отримувач — інша особа</label>
-              </div>
-              {details.recipientType === 'other' && <div className="ko-grid">
-                <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100}
-                  onChange={e => change('recipient', e.target.value)} /></label>
-                <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30}
-                  onChange={e => change('recipientPhone', e.target.value)} /></label>
-              </div>}
-            </fieldset>
-            <section>
-              <h2>Адреса доставки</h2>
-              <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
-                onChange={e => change('address', e.target.value)} /></label>
-              <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
-                onChange={e => change('addressExtra', e.target.value)} /></label>
-              <label className="ko-check"><input type="checkbox" checked={pin} onChange={e => {
-                setPin(e.target.checked);
-                if (!e.target.checked) change('mapPin', '');
-              }} /> Позначити місце доставки на карті</label>
-              {pin && <OrderMap value={details.mapPin || ''} change={url => change('mapPin', url)} />}
-            </section>
-          </> : <section>
-            <h2>Адреса самовивозу</h2>
-            <p>Львів, вул. Тракт Глинянський, 1Е.</p>
-            <iframe className="ko-inline-map" title="Карта самовивозу Kvitka Garden" loading="lazy"
-              referrerPolicy="strict-origin-when-cross-origin"
-              src="https://maps.google.com/maps?q=Львів,%20вул.%20Тракт%20Глинянський,%201Е&z=16&output=embed" />
-          </section>}
-          <section>
-            <h2>Дата й час</h2>
-            <div className="ko-actions ko-date-options" role="group" aria-label="Швидкий вибір дати">
-              <button type="button" aria-pressed={!customDate && details.date === today} onClick={() => {
-                setCustomDate(false); change('date', kyivDate(0));
-              }}>Сьогодні</button>
-              <button type="button" aria-pressed={!customDate && details.date === tomorrow} onClick={() => {
-                setCustomDate(false); change('date', kyivDate(1));
-              }}>Завтра</button>
-              <button type="button" aria-pressed={customDate} onClick={() => {
-                if (!customDate) change('date', '');
-                setCustomDate(true);
-                requestAnimationFrame(() => {
-                  const input = dateInput.current;
-                  input?.focus();
-                });
-              }}>Інша дата</button>
-            </div>
-            <div className="ko-order-date">
-              {customDate && <label>Дата<input ref={dateInput} type="date" min={today} required value={details.date || ''}
-                onChange={e => change('date', e.target.value)} /></label>}
-              <label>Години<select value={hour} onChange={e => change('time', e.target.value ? e.target.value + ':' + (minute || '00') : '')}>
-                <option value="">—</option>
-                {hours.map(value => <option key={value}>{value}</option>)}
-              </select></label>
-              <label>Хвилини<select value={minute} onChange={e => change('time', e.target.value ? (hour || '12') + ':' + e.target.value : '')}>
-                <option value="">—</option>
-                {availableMinutes.map(value => <option key={value}>{value}</option>)}
-              </select></label>
-            </div>
-            {delivery && <p>Доставку на точний час узгоджуємо заздалегідь. Якщо це неможливо, доставимо якомога ближче до бажаного часу.</p>}
-          </section>
+          <CustomerFields details={details} change={change} phoneRequired />
           <section>
             <h2>Реквізити для оплати</h2>
             {bankAccount ? <div className="ko-actions">
@@ -371,15 +330,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               </div>
             </div>
           </section>
-          <section>
-            <h2>Листівка й коментар</h2>
-            <label className="ko-check"><input type="checkbox" checked={details.cardChoice === 'yes'}
-              onChange={e => change('cardChoice', e.target.checked ? 'yes' : 'no')} /> Так, додати листівку</label>
-            {details.cardChoice === 'yes' && <label>Текст листівки<textarea rows={3} maxLength={300}
-              value={details.card || ''} onChange={e => change('card', e.target.value)} /></label>}
-            <label>Додатковий коментар<textarea placeholder="За потреби…" rows={3} maxLength={500}
-              value={details.comment || ''} onChange={e => change('comment', e.target.value)} /></label>
-          </section>
+          <OrderCardFields details={details} change={change} />
           <p>Використовуємо надані дані для оформлення та виконання замовлення.</p>
           <button className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
         </fieldset>
@@ -388,17 +339,56 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   </main>;
 }
 
-function PaymentTotals({ details, payment, advance }: {
-  details: Details; payment: Order['payment']; advance: string;
+function Choices<T extends string>({ label, value, options, change }: {
+  label: string; value: T; options: readonly T[]; change: (value: T) => void;
 }) {
-  const sum = total(details);
-  const paid = payment === 'partial' ? Number(advance) || 0 : 0;
-  const rest = payment === 'paid' ? 0 : sum === null ? null : Math.max(0, (Math.round(sum * 100) - Math.round(paid * 100)) / 100);
-  return <div className="ko-payment-totals">
-    <p>Загальна вартість <strong>{sum === null ? '—' : money.format(sum)}</strong></p>
-    <p>Залишок до оплати <strong>{rest === null ? '—' : money.format(rest)}</strong></p>
+  const labels: Record<string, string> = { ...channels, ...customerTypes };
+  return <fieldset className="ko-choice-group"><legend>{label}</legend>
+    <div className="ko-order-options">
+      {options.map(option => <label key={option}><input type="checkbox" checked={value === option}
+        onChange={() => change(value === option ? 'unknown' as T : option)} /> {labels[option]}</label>)}
+    </div>
+  </fieldset>;
+}
+
+type Entry = { mode: 'new' | 'personal'; details: Details; channel: Order['channel']; customer: Order['customer_type'] };
+
+function AdminFields({ details, change, phoneRequired }: {
+  details: Details; change: ChangeDetail; phoneRequired?: boolean;
+}) {
+  return <>
+    <CustomerFields details={details} change={change} phoneRequired={phoneRequired} allowPast />
+    <OrderCardFields details={details} change={change} />
+  </>;
+}
+
+function PaymentActions({ order, busy, save }: {
+  order: Order; busy: boolean; save: (payment: Order['payment'], advance?: string) => void;
+}) {
+  const [partial, setPartial] = useState(order.payment === 'partial');
+  const [amount, setAmount] = useState(order.advance == null ? '' : String(order.advance));
+  return <div className="ko-payment-actions">
+    <div className="ko-actions" role="group" aria-label="Статус оплати">
+      <button type="button" className="ko-payment-unpaid" aria-pressed={order.payment === 'unpaid'} disabled={busy}
+        onClick={() => { setPartial(false); if (order.payment !== 'unpaid') save('unpaid'); }}>Не оплачено</button>
+      <button type="button" className="ko-payment-partial" aria-pressed={order.payment === 'partial'} disabled={busy}
+        onClick={() => setPartial(!partial)}>Часткова оплата</button>
+      <button type="button" className="ko-payment-paid" aria-pressed={order.payment === 'paid'} disabled={busy}
+        onClick={() => { setPartial(false); if (order.payment !== 'paid') save('paid'); }}>Оплачено</button>
+    </div>
+    {partial && <form className="ko-actions" onSubmit={event => { event.preventDefault(); save('partial', amount); }}>
+      <label>Сума передоплати, грн<input type="number" min="0.01" step="0.01" max="9999999999.99" required value={amount}
+        onChange={event => setAmount(event.target.value)}
+        onBlur={event => {
+          if (event.currentTarget.validity.valid && Number(amount) !== order.advance &&
+            !(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest('button'))) save('partial', amount);
+        }} /></label>
+      <button disabled={busy}>Застосувати</button>
+    </form>}
   </div>;
 }
+
+const entryDraft = 'kvitka-admin-order-draft';
 
 export function AdminOrders() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -408,34 +398,87 @@ export function AdminOrders() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [entry, setEntry] = useState<Entry | null>(null);
   const [selected, setSelected] = useState<Order | null>(null);
-  const [creating, setCreating] = useState<'new' | 'personal' | null>(null);
-  const [details, setDetails] = useState<Details>({});
-  const [channel, setChannel] = useState<Order['channel']>('unknown');
-  const [customer, setCustomer] = useState<Order['customer_type']>('unknown');
-  const [filter, setFilter] = useState(() => kyivDate(0));
-  const [advance, setAdvance] = useState('');
-  const [newPayment, setNewPayment] = useState<Order['payment']>('unpaid');
-  const editorTitle = useRef<HTMLHeadingElement>(null);
-  const [query, setQuery] = useState('');
-  const [view, setView] = useState<Order | null>(null);
-  const [receipt, setReceipt] = useState<Order | null>(null);
-  const [width, setWidth] = useState<'58' | '80'>('80');
-  const [retention, setRetention] = useState(90);
   const [baseline, setBaseline] = useState('');
-  const selectedId = selected?.id;
+  const [view, setView] = useState('');
+  const [filter, setFilter] = useState(() => [kyivDate(0)]);
+  const [undated, setUndated] = useState(false);
+  const [receipt, setReceipt] = useState<Order | null>(null);
+  const [retention, setRetention] = useState(90);
+  const [link, setLink] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
+  const statistics = useRef<HTMLDialogElement>(null);
+  const editorTitle = useRef<HTMLHeadingElement>(null);
   const today = kyivDate(0);
-  const search = query.trim().toLocaleLowerCase().replace(/^[@№]/, '');
-  const phoneDigits = search.replace(/\D/g, '');
+  const snapshot = JSON.stringify(selected);
+  const dirty = Boolean(selected && snapshot !== baseline);
   const booked = orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled');
-  const shown = orders.filter(order => search
-    ? [order.details.name, order.details.recipient, orderNumber(order)].some(value => value?.toLocaleLowerCase().includes(search)) ||
-      Boolean(phoneDigits && /^[+\d ()-]+$/.test(search) && [order.details.phone, order.details.recipientPhone].some(value => value?.replace(/\D/g, '').includes(phoneDigits)))
-    : !filter || order.details.date === filter)
-    .sort((a, b) => (a.details.date || '9999').localeCompare(b.details.date || '9999') ||
+  const shown = orders.filter(order => order.id === selected?.id ||
+    (order.details.date ? filter.includes(order.details.date) : undated))
+    .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
       (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
-  const snapshot = creating ? JSON.stringify([details, channel, customer, advance, newPayment]) : JSON.stringify([selected, advance]);
-  const dirty = Boolean((creating || selected) && snapshot !== baseline);
+
+  async function refresh() {
+    const data = await api();
+    setOrders(data.orders);
+    setStats(data.stats);
+    setAuthenticated(true);
+  }
+
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.hash.slice(1)).get('access');
+    if (key !== null) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    const session = key ? api({ action: 'login', password: key }) : Promise.resolve();
+    session.then(() => fetch(endpoint, { cache: 'no-store' })).then(async response => {
+      if (response.status === 401) return;
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      setOrders(data.orders);
+      setStats(data.stats);
+      setAuthenticated(true);
+    }).catch(reason => setError(message(reason))).finally(() => setBusy(false));
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    try {
+      const draft = sessionStorage.getItem(entryDraft);
+      if (draft) setEntry(JSON.parse(draft) as Entry);
+    } catch { /* Browser storage can be disabled. */ }
+  }, [authenticated]);
+
+  function updateEntry(value: Entry | null) {
+    setEntry(value);
+    try {
+      if (value) sessionStorage.setItem(entryDraft, JSON.stringify(value));
+      else sessionStorage.removeItem(entryDraft);
+    } catch { /* Browser storage can be disabled. */ }
+  }
+
+  useEffect(() => {
+    if (!selected || !dirty || busy || saveFailed) return;
+    const draft = selected;
+    const timer = window.setTimeout(async () => {
+      setBusy(true);
+      setError('');
+      try {
+        const { order } = await api({ ...draft, action: 'update' }) as { order: Order };
+        setOrders(old => old.map(item => item.id === order.id ? order : item));
+        setSelected(current => {
+          if (current?.id !== order.id) return current;
+          return { ...current, revision: order.revision };
+        });
+        setBaseline(JSON.stringify({ ...draft, revision: order.revision }));
+        setNotice('Зміни збережено.');
+        void api().then(data => setStats(data.stats)).catch(() => {});
+      } catch (reason) {
+        setSaveFailed(true);
+        setError(message(reason));
+      } finally { setBusy(false); }
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [selected, dirty, busy, saveFailed]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -452,31 +495,8 @@ export function AdminOrders() {
     return () => window.removeEventListener('afterprint', finish);
   }, [receipt]);
 
-  useEffect(() => {
-    if (creating || selectedId) editorTitle.current?.focus();
-  }, [creating, selectedId]);
-
-  async function refresh() {
-    const data = await api();
-    setOrders(data.orders);
-    setStats(data.stats);
-    setAuthenticated(true);
-  }
-
-  useEffect(() => {
-    const fragment = window.location.hash;
-    const key = new URLSearchParams(fragment.slice(1)).get('access');
-    if (key !== null) window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    const session = key ? api({ action: 'login', password: key }) : Promise.resolve();
-    session.then(() => fetch(endpoint, { cache: 'no-store' })).then(async response => {
-      if (response.status === 401) return;
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setOrders(data.orders);
-      setStats(data.stats);
-      setAuthenticated(true);
-    }).catch(reason => setError(message(reason))).finally(() => setBusy(false));
-  }, []);
+  const selectedId = selected?.id;
+  useEffect(() => { if (selectedId) editorTitle.current?.focus(); }, [selectedId]);
 
   async function run(operation: () => Promise<void>) {
     setBusy(true);
@@ -486,46 +506,67 @@ export function AdminOrders() {
     finally { setBusy(false); }
   }
 
-  function open(order: Order) {
-    setCreating(null);
-    setSelected(order);
-    const amount = order.advance === null ? '' : String(order.advance);
-    setAdvance(amount);
-    setBaseline(JSON.stringify([order, amount]));
-  }
-
-  function share(token: string) {
-    return window.location.origin + '/order#' + token;
-  }
-
-  function startOrder(mode: 'new' | 'personal') {
+  function startOrder(mode: Entry['mode']) {
+    if (dirty || busy) return;
     setSelected(null);
-    setCreating(mode);
-    const initial: Details = { method: 'delivery', recipientType: 'self', ...(filter ? { date: filter } : {}) };
-    setDetails(initial);
-    setAdvance('');
-    setNewPayment('unpaid');
-    setBaseline(JSON.stringify([initial, 'unknown', 'unknown', '', 'unpaid']));
-    setChannel('unknown');
-    setCustomer('unknown');
-    setError('');
+    setLink('');
+    if (entry?.mode === mode) { updateEntry(null); return; }
+    updateEntry({ mode, details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) },
+      channel: 'unknown', customer: 'unknown' });
+  }
+
+  function open(order: Order) {
+    if (dirty || busy) return;
+    setSelected(order);
+    setBaseline(JSON.stringify(order));
+    setSaveFailed(false);
+  }
+
+  function edit(change: Partial<Order>) {
+    setSelected(current => current && { ...current, ...change });
+    setSaveFailed(false);
     setNotice('');
   }
 
-  function mayLeave() { return !dirty || window.confirm('Відкинути незбережені зміни?'); }
-
-  function changeOrder(order: Order, action: 'markSeen' | 'complete' | 'cancel' | 'delete') {
-    if (!mayLeave()) return;
-    if ((action === 'delete' || action === 'cancel') &&
-      !window.confirm(action === 'delete' ? 'Видалити замовлення назавжди та вилучити його зі статистики?' : 'Скасувати це замовлення?')) return;
+  function changeOrder(order: Order, action: 'complete' | 'delete') {
+    if (dirty || busy) return;
+    if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди?')) return;
     void run(async () => {
-      await api({ action, id: order.id, revision: order.revision, seen: !order.seen });
-      setSelected(null);
-      setCreating(null);
-      setView(null);
+      await api({ action, id: order.id, revision: order.revision });
+      if (selected?.id === order.id) setSelected(null);
+      if (view === order.id && action === 'delete') setView('');
       await refresh();
     });
   }
+
+  function share(token: string) { return window.location.origin + '/order#' + token; }
+
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!entry || busy) return;
+    void run(async () => {
+      const { order } = await api({ action: 'create', draft: entry.mode === 'personal', details: entry.details,
+        channel: entry.channel, customer_type: entry.customer }) as { order: Order };
+      updateEntry(null);
+      if (order.share_token) setLink(share(order.share_token));
+      if (order.details.date) setFilter(dates => dates.includes(order.details.date!) ? dates : [...dates, order.details.date!]);
+      else setUndated(true);
+      setNotice(order.share_token ? 'Посилання готове.' : 'Замовлення створено.');
+      await refresh();
+    });
+  }
+
+  const creationForm = (mode: Entry['mode']) => entry?.mode === mode && <form className="ko-panel ko-order-form" onSubmit={create}>
+    <fieldset disabled={busy}>
+      <AdminFields details={entry.details} phoneRequired={mode === 'new'}
+        change={(key, value) => updateEntry({ ...entry, details: { ...entry.details, [key]: value } })} />
+      {mode === 'new' && <>
+        <Choices<Order['channel']> label="Канал продажу" value={entry.channel} options={['instagram', 'viber', 'phone']} change={channel => updateEntry({ ...entry, channel })} />
+        <Choices<Order['customer_type']> label="Тип клієнта" value={entry.customer} options={['first', 'repeat']} change={customer => updateEntry({ ...entry, customer })} />
+      </>}
+      <button type="submit">{mode === 'new' ? 'Створити замовлення' : 'Створити посилання для клієнта'}</button>
+    </fieldset>
+  </form>;
 
   return <main className="ko ko-admin">
     <h1>Kvitka.garden</h1>
@@ -540,133 +581,112 @@ export function AdminOrders() {
         required onChange={event => setPassword(event.target.value)} /></label>
       <button disabled={busy}>Увійти</button>
     </form> : <>
-      <div className="ko-actions">
-        <button type="button" disabled={busy} onClick={() => { if (mayLeave()) startOrder('new'); }}>Нове замовлення</button>
-        <button type="button" disabled={busy} onClick={() => { if (mayLeave()) startOrder('personal'); }}>Персональне замовлення</button>
-        <button type="button" disabled={busy} onClick={() => void run(refresh)}>Оновити</button>
-        <button type="button" disabled={busy} onClick={() => { if (mayLeave()) void run(async () => {
-          await api({ action: 'logout' }); setAuthenticated(false); setOrders([]); setStats([]); setSelected(null); setCreating(null);
-        }); }}>Вийти</button>
+      <div className="ko-admin-create">
+        <button type="button" aria-expanded={entry?.mode === 'new'} disabled={busy || dirty} onClick={() => startOrder('new')}>Нове замовлення</button>
+        {creationForm('new')}
+        <button type="button" aria-expanded={entry?.mode === 'personal'} disabled={busy || dirty} onClick={() => startOrder('personal')}>Персональне замовлення</button>
+        {creationForm('personal')}
       </div>
-      <div className="ko-dashboard-grid">
-        <div>На сьогодні<strong>{booked.filter(order => order.details.date === today).length}</strong></div>
-        <div>Неопрацьовані<strong>{booked.filter(order => !order.seen).length}</strong></div>
-        <div>Майбутні<strong>{booked.filter(order => (order.details.date ?? '') > today).length}</strong></div>
+      {link && <div className="ko-panel">
+        <label>Посилання для клієнта<input readOnly value={link} onFocus={event => event.currentTarget.select()} /></label>
+        <button type="button" onClick={() => void run(async () => {
+          await navigator.clipboard.writeText(link); setNotice('Посилання скопійовано.');
+        })}>Скопіювати</button>
+      </div>}
+      <div className="ko-actions">
+        <button type="button" onClick={() => statistics.current?.showModal()}>Статистика продажів</button>
+        <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
+        <button type="button" disabled={busy || dirty} onClick={() => void run(async () => {
+          await api({ action: 'logout' }); updateEntry(null); setAuthenticated(false); setOrders([]); setStats([]);
+          setSelected(null); setView(''); setLink('');
+        })}>Вийти</button>
       </div>
       <section className="ko-panel">
         <h2>Календар замовлень</h2>
-        <Calendar selected={filter} select={date => { setFilter(date); setQuery(''); }} orders={orders} today={today} />
+        <Calendar selected={filter} select={setFilter} orders={booked} today={today} />
+        {orders.some(order => !order.details.date) && <label className="ko-check">
+          <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
+        </label>}
       </section>
       <section className="ko-panel">
-        <label>Пошук за ніком, іменем, телефоном або номером замовлення
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
-        </label>
-        <h2>{search ? 'Результати пошуку' : filter ? 'Замовлення на ' + displayDate(filter) : 'Усі замовлення'} · {shown.length}</h2>
-        {shown.length === 0 && <p>Замовлень немає.</p>}
+        <h2>{filter.length === 1 ? 'Замовлення на ' + displayDate(filter[0]) : 'Замовлення за вибраними датами'} · {shown.length}</h2>
+        {shown.length === 0 && <p>{filter.length ? 'Замовлень немає.' : 'Виберіть дати в календарі.'}</p>}
         <ul className="ko-order-cards">
           {shown.map(order => <li key={order.id}>
-            <strong>{order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
-            <p>{order.details.name || 'Без імені'} · {stages[order.stage]} · {order.seen ? 'Опрацьовано' : 'Неопрацьовано'}</p>
-            <p>{order.details.method === 'delivery' ? 'Доставка' : order.details.method === 'pickup' ? 'Самовивіз' : 'Спосіб не обрано'} · {payments[order.payment]}
+            <strong>{order.details.date ? displayDate(order.details.date) : 'Без дати'} · {order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
+            <p>{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
-            {order.payment === 'partial' && <p>Передоплата {money.format(order.advance ?? 0)}
-              {balance(order) !== null && ' · Залишок ' + money.format(balance(order)!)}</p>}
             <div className="ko-actions">
-              <button type="button" onClick={() => setView(view?.id === order.id ? null : order)}>Деталі</button>
-              <button type="button" onClick={() => { if (mayLeave()) open(order); }}>Редагувати</button>
+              <button type="button" aria-expanded={view === order.id} onClick={() => setView(view === order.id ? '' : order.id)}>Деталі</button>
+              <button type="button" aria-expanded={selected?.id === order.id} disabled={busy || dirty}
+                onClick={() => selected?.id === order.id ? setSelected(null) : open(order)}>Редагувати</button>
               <button type="button" onClick={() => setReceipt({ ...order })}>Друк</button>
-              {order.stage !== 'draft' && <button type="button" disabled={busy} onClick={() => changeOrder(order, 'markSeen')}>
-                {order.seen ? 'Зняти позначку' : 'Опрацьовано'}
-              </button>}
+              <button type="button" className={'ko-payment-' + order.payment}
+                onClick={() => setView(view === order.id ? '' : order.id)}>{payments[order.payment]}</button>
+              <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'delete')}>Видалити</button>
             </div>
-            {view?.id === order.id && <OrderSummary order={order} />}
+            {view === order.id && <>
+              <PaymentActions key={order.payment + ':' + order.advance} order={order} busy={busy || dirty}
+                save={(payment, advance) => {
+                  if (busy || dirty) return;
+                  void run(async () => {
+                    const { order: updated } = await api({ action: 'payment', id: order.id, revision: order.revision, payment, advance });
+                    if (selected?.id === updated.id) { setSelected(updated); setBaseline(JSON.stringify(updated)); }
+                    await refresh();
+                  });
+                }} />
+              <OrderSummary order={order} />
+            </>}
+            {selected?.id === order.id && <div className="ko-panel ko-order-form">
+              <h3 ref={editorTitle} tabIndex={-1}>Редагування</h3>
+              <AdminFields key={order.id} details={selected.details}
+                change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
+              <label>Назва букета<input value={selected.details.bouquet ?? ''} maxLength={300}
+                onChange={event => edit({ details: { ...selected.details, bouquet: event.target.value } })} /></label>
+              <div className="ko-grid">
+                <label>Вартість букета, грн<input type="number" min="0" step="0.01" value={selected.details.orderTotal ?? ''}
+                  onChange={event => edit({ details: { ...selected.details, orderTotal: event.target.value } })} /></label>
+                {selected.details.method === 'delivery' && <label>Вартість доставки, грн<input type="number" min="0" step="0.01" value={selected.details.deliveryFee ?? ''}
+                  onChange={event => edit({ details: { ...selected.details, deliveryFee: event.target.value } })} /></label>}
+              </div>
+              <BouquetPhoto value={selected.details.bouquetPhoto || ''} change={photo => edit({ details: { ...selected.details, bouquetPhoto: photo } })} />
+              <Choices<Order['channel']> label="Канал продажу" value={selected.channel} options={['instagram', 'viber', 'phone']} change={channel => edit({ channel })} />
+              <Choices<Order['customer_type']> label="Тип клієнта" value={selected.customer_type} options={['first', 'repeat']} change={customer_type => edit({ customer_type })} />
+              {selected.share_token && <label>Посилання для клієнта<input readOnly
+                value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} /></label>}
+              {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
+                <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'complete')}>Завершити замовлення</button>}
+              {dirty && <p role="status">{saveFailed ? 'Зміни ще не збережено.' : 'Автоматичне збереження…'}</p>}
+              {saveFailed && <div className="ko-actions">
+                <button type="button" disabled={busy} onClick={() => setSaveFailed(false)}>Повторити збереження</button>
+                <button type="button" disabled={busy} onClick={() => { setSelected(null); setSaveFailed(false); }}>Відкинути зміни</button>
+              </div>}
+            </div>}
           </li>)}
         </ul>
       </section>
-      {creating && <form key={creating} className="ko-panel" onSubmit={event => {
-        event.preventDefault();
-        void run(async () => {
-          const data = await api({ action: 'create', draft: creating === 'personal', details, channel, customer_type: customer, payment: newPayment, advance });
-          open(data.order); await refresh();
-        });
-      }}>
-        <h2 ref={editorTitle} tabIndex={-1}>{creating === 'personal' ? 'Персональне замовлення' : 'Нове замовлення'}</h2>
-        <OrderFields value={details} change={setDetails} />
-        <BouquetPhoto value={details.bouquetPhoto || ''} change={photo => setDetails(previous => ({ ...previous, bouquetPhoto: photo }))} />
-        <Select label="Канал продажу" value={channel} options={channels} change={setChannel} />
-        <Select label="Клієнт" value={customer} options={customerTypes} change={setCustomer} />
-        <Select label="Оплата" value={newPayment} options={payments} change={setNewPayment} />
-        {newPayment === 'partial' && <label>Сума передоплати, грн<input type="number" required min="0.01" step="0.01" value={advance} onChange={event => setAdvance(event.target.value)} /></label>}
-        <PaymentTotals details={details} payment={newPayment} advance={advance} />
-        <button type="button" onClick={() => { if (mayLeave()) setCreating(null); }}>Закрити</button>
-        {dirty && <div className="ko-save"><button disabled={busy}>{creating === 'personal' ? 'Створити посилання для клієнта' : 'Зберегти дані'}</button></div>}
-        {!dirty && creating === 'personal' && <div className="ko-actions"><button disabled={busy}>Створити посилання для клієнта</button></div>}
-      </form>}
-      {selected && <form className="ko-panel" onSubmit={event => {
-        event.preventDefault();
-        void run(async () => {
-          const data = await api({ ...selected, action: 'update', advance });
-          open(data.order); setNotice('Зміни збережено.'); await refresh();
-        });
-      }}>
-        <h2 ref={editorTitle} tabIndex={-1}>{stages[selected.stage]}</h2>
-        <OrderFields value={selected.details} change={value => setSelected({ ...selected, details: value })} />
-        <BouquetPhoto key={selected.id} value={selected.details.bouquetPhoto || ''} change={photo => setSelected(previous => previous?.id === selected.id ? { ...previous, details: { ...previous.details, bouquetPhoto: photo } } : previous)} />
-        <div className="ko-grid">
-          <Select label="Статус замовлення" value={selected.stage}
-            options={selected.share_token ? stages : {
-              new: stages.new, confirmed: stages.confirmed, completed: stages.completed, cancelled: stages.cancelled,
-            }} change={stage => setSelected({ ...selected, stage })} />
-          <Select label="Канал продажу" value={selected.channel} options={channels}
-            change={value => setSelected({ ...selected, channel: value })} />
-          <Select label="Клієнт" value={selected.customer_type} options={customerTypes}
-            change={value => setSelected({ ...selected, customer_type: value })} />
-          <Select label="Оплата" value={selected.payment} options={payments}
-            change={payment => setSelected({ ...selected, payment })} />
-          {selected.payment === 'partial' && <label>Сума передоплати, грн<input type="number" required
-            step="0.01" min="0.01" max="9999999999.99" value={advance} onChange={event => setAdvance(event.target.value)} /></label>}
-        </div>
-        <PaymentTotals details={selected.details} payment={selected.payment} advance={advance} />
-        <label className="ko-check"><input type="checkbox" checked={selected.seen}
-          onChange={event => setSelected({ ...selected, seen: event.target.checked })} /> Повідомлення переглянуто</label>
-        {selected.share_token && <label>Посилання для клієнта
-          <input readOnly value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} />
-          <button type="button" onClick={() => void run(async () => {
-            await navigator.clipboard.writeText(share(selected.share_token!)); setNotice('Посилання скопійовано.');
-          })}>Скопіювати</button>
-        </label>}
-        <div className="ko-actions">
-          {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
-            <button type="button" disabled={busy} onClick={() => changeOrder(selected, 'complete')}>Виконано</button>}
-          {selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
-            <button type="button" disabled={busy} onClick={() => changeOrder(selected, 'cancel')}>Скасувати</button>}
-          <button type="button" disabled={busy} onClick={() => changeOrder(selected, 'delete')}>Видалити</button>
-          <button type="button" onClick={() => { if (mayLeave()) setSelected(null); }}>Закрити</button>
-        </div>
-        {dirty && <div className="ko-save"><button disabled={busy}>Зберегти дані</button></div>}
-      </form>}
-      <SalesStats rows={stats} today={today} />
+      <dialog ref={statistics} className="ko-stats-dialog">
+        <button type="button" onClick={() => statistics.current?.close()}>Закрити</button>
+        <SalesStats rows={stats} today={today} />
+      </dialog>
       <section className="ko-panel">
-        <h2>Налаштування та історія</h2>
-        <label>Ширина бланка<select value={width} onChange={event => setWidth(event.target.value === '58' ? '58' : '80')}>
-          <option value="58">58 мм</option><option value="80">80 мм</option>
-        </select></label>
+        <h2>Історія</h2>
         <label>Очистити історію завершених і скасованих замовлень<select value={retention} onChange={event => setRetention(Number(event.target.value))}>
           <option value="30">Старші за 30 днів</option><option value="90">Старші за 90 днів</option>
           <option value="180">Старші за 180 днів</option><option value="365">Старші за 1 рік</option>
           <option value="0">Уся завершена історія до сьогодні</option>
         </select></label>
         <p>Статистика зберігається після очищення.</p>
-        <button type="button" disabled={busy} onClick={() => {
-          if (!mayLeave() || !window.confirm('Безповоротно видалити персональні дані завершених і скасованих замовлень за вибраний період?')) return;
+        <button type="button" disabled={busy || dirty} onClick={() => {
+          if (!window.confirm('Безповоротно видалити персональні дані завершених і скасованих замовлень за вибраний період?')) return;
           void run(async () => {
             const data = await api({ action: 'clearHistory', days: retention });
-            setSelected(null); setCreating(null); setView(null); setReceipt(null);
+            setSelected(null); setView(''); setReceipt(null);
             await refresh(); setNotice('Очищено замовлень: ' + data.removed);
           });
         }}>Очистити історію</button>
       </section>
-      {receipt && <div className={'ko-receipt ko-receipt-' + width}>
+      {receipt && <div className="ko-receipt ko-receipt-80">
         <h1>KVITKA.GARDEN</h1>
         <h2>Замовлення №{orderNumber(receipt)}</h2>
         <OrderSummary order={receipt} />
