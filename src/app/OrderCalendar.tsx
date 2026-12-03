@@ -44,6 +44,7 @@ export default function Calendar({ selected, select, orders, today }: {
         const count = counts.get(date) ?? 0;
         const active = selected.includes(date);
         return <button type="button" key={date} aria-pressed={active}
+          aria-current={date === today ? 'date' : undefined}
           aria-label={date + ', замовлень: ' + count} onClick={() => select(active ? selected.filter(value => value !== date) : [...selected, date])}>
           {day}{count > 0 && <small>{count}</small>}
         </button>;

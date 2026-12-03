@@ -126,3 +126,9 @@
 .ko button.ko-payment-partial { background: #f3c857; color: #25241e; }
 .ko button.ko-payment-paid { background: #35694a; color: #fff; }
 .ko-payment-actions button[aria-pressed="true"] { outline: 2px solid #25241e; outline-offset: 2px; }
+
+.ko-calendar button[aria-current="date"] { box-shadow: inset 0 0 0 2px #b0712b; font-weight: 800; }
+.ko-detail-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .6rem 1rem; }
+.ko-detail-row { min-width: 0; }
+.ko-detail-row small { display: block; }
+.ko-payment-dialog { max-width: 32rem; }

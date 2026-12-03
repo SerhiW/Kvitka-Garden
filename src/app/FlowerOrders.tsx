@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { channels, customerTypes, payments, type Details, type Order } from './flower-order-fields';
-import { displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
+import { channels, customerTypes, fields, payments, type Details, type Order } from './flower-order-fields';
+import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
 import './flower-orders.css';
@@ -351,7 +351,7 @@ function Choices<T extends string>({ label, value, options, change }: {
   </fieldset>;
 }
 
-type Entry = { mode: 'new' | 'personal'; details: Details; channel: Order['channel']; customer: Order['customer_type'] };
+type Entry = { details: Details; channel: Order['channel']; customer: Order['customer_type'] };
 
 function AdminFields({ details, change, phoneRequired }: {
   details: Details; change: ChangeDetail; phoneRequired?: boolean;
@@ -360,6 +360,56 @@ function AdminFields({ details, change, phoneRequired }: {
     <CustomerFields details={details} change={change} phoneRequired={phoneRequired} allowPast />
     <OrderCardFields details={details} change={change} />
   </>;
+}
+
+function OrderDetailRows({ order, change }: { order: Order; change: ChangeDetail }) {
+  const { details } = order;
+  const [dueDraft, setDueDraft] = useState<string | null>(null);
+  const [dueError, setDueError] = useState('');
+  const remaining = balance(order);
+  const choices: Partial<Record<keyof Details, Record<string, string>>> = {
+    method: { delivery: 'Доставка', pickup: 'Самовивіз' },
+    recipientType: { self: 'Замовник', other: 'Інший отримувач' },
+    cardChoice: { yes: 'Так', no: 'Ні' },
+  };
+  const deliveryKeys = ['recipientType', 'recipient', 'recipientPhone', 'address', 'addressExtra', 'mapPin', 'deliveryFee'];
+  return <div className="ko-detail-rows">
+    {fields.filter(([key]) => key !== 'consent' &&
+      (details.method === 'delivery' || !deliveryKeys.includes(key)) &&
+      (details.recipientType !== 'self' || !['recipient', 'recipientPhone'].includes(key)) &&
+      (details.cardChoice !== 'no' || key !== 'card')).map(([key, label, type, limit]) => {
+      const value = details[key] ?? '';
+      const options = choices[key];
+      return <div className="ko-detail-row" key={key}>
+        {key === 'bouquetPhoto' ? <BouquetPhoto value={value} change={photo => change(key, photo)} /> :
+          <label>{label}
+            {options ? <select value={value} onChange={event => change(key, event.target.value)}>
+              <option value="">—</option>
+              {Object.entries(options).map(([code, title]) => <option key={code} value={code}>{title}</option>)}
+            </select> : ['card', 'comment', 'internalNote', 'wishes'].includes(key) ?
+              <textarea rows={2} maxLength={limit} value={value} onChange={event => change(key, event.target.value)} /> :
+              <input type={type} maxLength={limit} value={value} onChange={event => change(key, event.target.value)} />}
+          </label>}
+        {key === 'mapPin' && value.startsWith('https://') && <a href={value} target="_blank" rel="noreferrer">Відкрити карту</a>}
+      </div>;
+    })}
+    <div className="ko-detail-row">
+      <label>До оплати, грн<input type="number" min="0" step="0.01" max="99999999.99" readOnly={order.payment === 'paid'}
+        value={dueDraft ?? remaining ?? ''} onChange={event => { setDueDraft(event.target.value); setDueError(''); }}
+        onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+        onBlur={event => {
+          if (dueDraft === null) return;
+          if (!dueDraft || !event.currentTarget.validity.valid) { setDueError('Введіть коректну суму до оплати.'); return; }
+          const bouquet = Math.round(Number(dueDraft) * 100) + Math.round((order.advance ?? 0) * 100) -
+            Math.round(Number(details.deliveryFee?.replace(',', '.') || 0) * 100);
+          if (bouquet < 0 || bouquet > 9999999999) { setDueError('Перевірте суму доставки та передоплати.'); return; }
+          change('orderTotal', (bouquet / 100).toFixed(2));
+          setDueDraft(null);
+        }} /></label>
+      {dueError && <p className="ko-error" role="alert">{dueError}</p>}
+      {order.payment !== 'paid' && <small>Зміна суми перераховує вартість букета з урахуванням доставки та передоплати.</small>}
+    </div>
+  </div>;
 }
 
 function PaymentActions({ order, busy, save }: {
@@ -409,7 +459,9 @@ export function AdminOrders() {
   const [link, setLink] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
   const statistics = useRef<HTMLDialogElement>(null);
-  const editorTitle = useRef<HTMLHeadingElement>(null);
+  const paymentDialog = useRef<HTMLDialogElement>(null);
+  const [paymentId, setPaymentId] = useState('');
+  const paymentOrder = orders.find(order => order.id === paymentId);
   const today = kyivDate(0);
   const snapshot = JSON.stringify(selected);
   const dirty = Boolean(selected && snapshot !== baseline);
@@ -495,8 +547,6 @@ export function AdminOrders() {
     return () => window.removeEventListener('afterprint', finish);
   }, [receipt]);
 
-  const selectedId = selected?.id;
-  useEffect(() => { if (selectedId) editorTitle.current?.focus(); }, [selectedId]);
 
   async function run(operation: () => Promise<void>) {
     setBusy(true);
@@ -506,12 +556,13 @@ export function AdminOrders() {
     finally { setBusy(false); }
   }
 
-  function startOrder(mode: Entry['mode']) {
+  function startOrder() {
     if (dirty || busy) return;
     setSelected(null);
+    setView('');
     setLink('');
-    if (entry?.mode === mode) { updateEntry(null); return; }
-    updateEntry({ mode, details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) },
+    if (entry) { updateEntry(null); return; }
+    updateEntry({ details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) },
       channel: 'unknown', customer: 'unknown' });
   }
 
@@ -534,7 +585,7 @@ export function AdminOrders() {
     void run(async () => {
       await api({ action, id: order.id, revision: order.revision });
       if (selected?.id === order.id) setSelected(null);
-      if (view === order.id && action === 'delete') setView('');
+      if (view === order.id) setView('');
       await refresh();
     });
   }
@@ -544,8 +595,9 @@ export function AdminOrders() {
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!entry || busy) return;
+    const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'link';
     void run(async () => {
-      const { order } = await api({ action: 'create', draft: entry.mode === 'personal', details: entry.details,
+      const { order } = await api({ action: 'create', draft, details: entry.details,
         channel: entry.channel, customer_type: entry.customer }) as { order: Order };
       updateEntry(null);
       if (order.share_token) setLink(share(order.share_token));
@@ -556,15 +608,16 @@ export function AdminOrders() {
     });
   }
 
-  const creationForm = (mode: Entry['mode']) => entry?.mode === mode && <form className="ko-panel ko-order-form" onSubmit={create}>
+  const creationForm = entry && <form className="ko-panel ko-order-form" onSubmit={create}>
     <fieldset disabled={busy}>
-      <AdminFields details={entry.details} phoneRequired={mode === 'new'}
+      <AdminFields details={entry.details} phoneRequired
         change={(key, value) => updateEntry({ ...entry, details: { ...entry.details, [key]: value } })} />
-      {mode === 'new' && <>
         <Choices<Order['channel']> label="Канал продажу" value={entry.channel} options={['instagram', 'viber', 'phone']} change={channel => updateEntry({ ...entry, channel })} />
         <Choices<Order['customer_type']> label="Тип клієнта" value={entry.customer} options={['first', 'repeat']} change={customer => updateEntry({ ...entry, customer })} />
-      </>}
-      <button type="submit">{mode === 'new' ? 'Створити замовлення' : 'Створити посилання для клієнта'}</button>
+      <div className="ko-actions">
+        <button type="submit">Створити нове замовлення</button>
+        <button type="submit" value="link" formNoValidate>Створити посилання для клієнта</button>
+      </div>
     </fieldset>
   </form>;
 
@@ -582,10 +635,8 @@ export function AdminOrders() {
       <button disabled={busy}>Увійти</button>
     </form> : <>
       <div className="ko-admin-create">
-        <button type="button" aria-expanded={entry?.mode === 'new'} disabled={busy || dirty} onClick={() => startOrder('new')}>Нове замовлення</button>
-        {creationForm('new')}
-        <button type="button" aria-expanded={entry?.mode === 'personal'} disabled={busy || dirty} onClick={() => startOrder('personal')}>Персональне замовлення</button>
-        {creationForm('personal')}
+        <button type="button" aria-expanded={Boolean(entry)} disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
+        {creationForm}
       </div>
       {link && <div className="ko-panel">
         <label>Посилання для клієнта<input readOnly value={link} onFocus={event => event.currentTarget.select()} /></label>
@@ -594,7 +645,6 @@ export function AdminOrders() {
         })}>Скопіювати</button>
       </div>}
       <div className="ko-actions">
-        <button type="button" onClick={() => statistics.current?.showModal()}>Статистика продажів</button>
         <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
         <button type="button" disabled={busy || dirty} onClick={() => void run(async () => {
           await api({ action: 'logout' }); updateEntry(null); setAuthenticated(false); setOrders([]); setStats([]);
@@ -617,39 +667,17 @@ export function AdminOrders() {
             <p>{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
             <div className="ko-actions">
-              <button type="button" aria-expanded={view === order.id} onClick={() => setView(view === order.id ? '' : order.id)}>Деталі</button>
-              <button type="button" aria-expanded={selected?.id === order.id} disabled={busy || dirty}
-                onClick={() => selected?.id === order.id ? setSelected(null) : open(order)}>Редагувати</button>
+              <button type="button" aria-expanded={view === order.id} disabled={busy || dirty} onClick={() => {
+                if (view === order.id) { setView(''); setSelected(null); }
+                else { open(order); setView(order.id); }
+              }}>Деталі</button>
               <button type="button" onClick={() => setReceipt({ ...order })}>Друк</button>
               <button type="button" className={'ko-payment-' + order.payment}
-                onClick={() => setView(view === order.id ? '' : order.id)}>{payments[order.payment]}</button>
+                disabled={busy || dirty} onClick={() => { setPaymentId(order.id); paymentDialog.current?.showModal(); }}>{payments[order.payment]}</button>
               <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'delete')}>Видалити</button>
             </div>
-            {view === order.id && <>
-              <PaymentActions key={order.payment + ':' + order.advance} order={order} busy={busy || dirty}
-                save={(payment, advance) => {
-                  if (busy || dirty) return;
-                  void run(async () => {
-                    const { order: updated } = await api({ action: 'payment', id: order.id, revision: order.revision, payment, advance });
-                    if (selected?.id === updated.id) { setSelected(updated); setBaseline(JSON.stringify(updated)); }
-                    await refresh();
-                  });
-                }} />
-              <OrderSummary order={order} />
-            </>}
-            {selected?.id === order.id && <div className="ko-panel ko-order-form">
-              <h3 ref={editorTitle} tabIndex={-1}>Редагування</h3>
-              <AdminFields key={order.id} details={selected.details}
-                change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
-              <label>Назва букета<input value={selected.details.bouquet ?? ''} maxLength={300}
-                onChange={event => edit({ details: { ...selected.details, bouquet: event.target.value } })} /></label>
-              <div className="ko-grid">
-                <label>Вартість букета, грн<input type="number" min="0" step="0.01" value={selected.details.orderTotal ?? ''}
-                  onChange={event => edit({ details: { ...selected.details, orderTotal: event.target.value } })} /></label>
-                {selected.details.method === 'delivery' && <label>Вартість доставки, грн<input type="number" min="0" step="0.01" value={selected.details.deliveryFee ?? ''}
-                  onChange={event => edit({ details: { ...selected.details, deliveryFee: event.target.value } })} /></label>}
-              </div>
-              <BouquetPhoto value={selected.details.bouquetPhoto || ''} change={photo => edit({ details: { ...selected.details, bouquetPhoto: photo } })} />
+            {view === order.id && selected?.id === order.id && <div className="ko-panel">
+              <OrderDetailRows order={selected} change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
               <Choices<Order['channel']> label="Канал продажу" value={selected.channel} options={['instagram', 'viber', 'phone']} change={channel => edit({ channel })} />
               <Choices<Order['customer_type']> label="Тип клієнта" value={selected.customer_type} options={['first', 'repeat']} change={customer_type => edit({ customer_type })} />
               {selected.share_token && <label>Посилання для клієнта<input readOnly
@@ -659,7 +687,7 @@ export function AdminOrders() {
               {dirty && <p role="status">{saveFailed ? 'Зміни ще не збережено.' : 'Автоматичне збереження…'}</p>}
               {saveFailed && <div className="ko-actions">
                 <button type="button" disabled={busy} onClick={() => setSaveFailed(false)}>Повторити збереження</button>
-                <button type="button" disabled={busy} onClick={() => { setSelected(null); setSaveFailed(false); }}>Відкинути зміни</button>
+                <button type="button" disabled={busy} onClick={() => { setSelected(null); setView(''); setSaveFailed(false); }}>Відкинути зміни</button>
               </div>}
             </div>}
           </li>)}
@@ -686,6 +714,22 @@ export function AdminOrders() {
           });
         }}>Очистити історію</button>
       </section>
+      <button type="button" onClick={() => statistics.current?.showModal()}>Статистика продажів</button>
+      <dialog ref={paymentDialog} className="ko-stats-dialog ko-payment-dialog" aria-label="Оплата замовлення" onClose={() => setPaymentId('')}>
+        <h2>Оплата замовлення {paymentOrder && '№' + orderNumber(paymentOrder)}</h2>
+        {error && <p className="ko-error" role="alert">{error}</p>}
+        {paymentOrder && <PaymentActions key={paymentOrder.id + ':' + paymentOrder.revision} order={paymentOrder} busy={busy}
+          save={(payment, advance) => {
+            if (busy) return;
+            void run(async () => {
+              const { order } = await api({ action: 'payment', id: paymentOrder.id, revision: paymentOrder.revision, payment, advance }) as { order: Order };
+              setOrders(previous => previous.map(item => item.id === order.id ? order : item));
+              if (selected?.id === order.id) { setSelected(order); setBaseline(JSON.stringify(order)); }
+              paymentDialog.current?.close();
+            });
+          }} />}
+        <button type="button" disabled={busy} onClick={() => paymentDialog.current?.close()}>Закрити</button>
+      </dialog>
       {receipt && <div className="ko-receipt ko-receipt-80">
         <h1>KVITKA.GARDEN</h1>
         <h2>Замовлення №{orderNumber(receipt)}</h2>
