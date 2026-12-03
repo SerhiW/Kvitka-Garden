@@ -25,44 +25,6 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : 'Спробуйте ще раз.';
 }
 
-function BouquetPhoto({ value, change }: { value: string; change: (value: string) => void }) {
-  const [status, setStatus] = useState('');
-  const version = useRef(0);
-  async function attach(file?: File) {
-    const current = ++version.current;
-    if (!file) return;
-    setStatus('Готуємо фото…');
-    try {
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) { bitmap.close(); throw new Error(); }
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close();
-      let photo = canvas.toDataURL('image/jpeg', .75);
-      if (photo.length > 90000) photo = canvas.toDataURL('image/jpeg', .42);
-      if (photo.length > 90000) throw new Error();
-      if (current === version.current) { change(photo); setStatus('Фото готове. Збережіть замовлення.'); }
-    } catch {
-      if (current === version.current) setStatus('Не вдалося додати фото. Спробуйте інший файл.');
-    }
-  }
-  return <div>
-    <label>Фото букета<input type="file" accept="image/*" onChange={e => {
-      void attach(e.target.files?.[0]); e.target.value = '';
-    }} /></label>
-    {value && <>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={value} alt="Фото букета" width={160} />
-      <button type="button" onClick={() => { ++version.current; change(''); setStatus(''); }}>Прибрати фото</button>
-    </>}
-    {status && <p role="status">{status}</p>}
-  </div>;
-}
-
 function kyivDate(offset: number) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts();
   const part = (key: string) => Number(parts.find(entry => entry.type === key)?.value);
@@ -386,8 +348,14 @@ function OrderDetailRows({ order, change, classify }: {
     cardChoice: { yes: 'Так', no: 'Ні' },
   };
   const deliveryKeys = ['recipientType', 'recipient', 'recipientPhone', 'address', 'addressExtra', 'mapPin', 'deliveryFee'];
+  const customerKeys: (keyof Details)[] = [
+    'name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
+    'address', 'addressExtra', 'mapPin', 'date', 'time', 'cardChoice', 'card', 'comment',
+  ];
   return <dl className="ko-summary ko-detail-rows">
-    {fields.filter(([key]) => key !== 'consent' &&
+    {fields.filter(([key]) => (customerKeys.includes(key) ||
+      (['budgetMin', 'budgetMax', 'wishes'].includes(key) &&
+        Boolean(details.budgetMin || details.budgetMax || details.wishes))) &&
       (details.method === 'delivery' || !deliveryKeys.includes(key)) &&
       (details.recipientType !== 'self' || !['recipient', 'recipientPhone'].includes(key)) &&
       (details.cardChoice !== 'no' || key !== 'card')).map(([key, label, type, limit]) => {
@@ -396,9 +364,7 @@ function OrderDetailRows({ order, change, classify }: {
       let shown: ReactNode = options?.[value] ?? value;
       if (key === 'mapPin' && value.startsWith('https://')) shown = <a href={value} target="_blank" rel="noreferrer">Відкрити карту</a>;
       if ((key === 'phone' || key === 'recipientPhone') && value) shown = <a href={'tel:' + value}>{value}</a>;
-      // eslint-disable-next-line @next/next/no-img-element
-      if (key === 'bouquetPhoto' && value) shown = <img src={value} alt="Фото букета" width={96} />;
-      return row(key, label, shown, key === 'bouquetPhoto' ? <BouquetPhoto value={value} change={photo => change(key, photo)} /> :
+      return row(key, label, shown,
           <label><span className="ko-visually-hidden">{label}</span>
             {options ? <select value={value} onChange={event => change(key, event.target.value)}>
               <option value="">—</option>
