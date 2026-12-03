@@ -224,7 +224,7 @@ export async function POST(request: Request) {
     }
     const payment = option(body.payment, payments, 'unpaid');
     const advance = payment === 'partial' ? Number(body.advance) : null;
-    if ((action === 'create' || action === 'update') && advance !== null &&
+    if ((action === 'create' || action === 'update' || action === 'payment') && advance !== null &&
       (!Number.isFinite(advance) || advance <= 0 || advance > 9999999999.99 ||
         Math.abs(advance * 100 - Math.round(advance * 100)) > 0.0001)) return badRequest();
     if (action === 'create') {
@@ -254,6 +254,9 @@ export async function POST(request: Request) {
         customer_type: option(body.customer_type, customerTypes, 'unknown'),
         ...(stage !== 'draft' ? { share_token: null } : {}),
       };
+    } else if (action === 'payment') {
+      if (body.payment !== payment) return badRequest();
+      update = { payment, advance };
     } else if (action === 'markSeen' || action === 'complete' || action === 'cancel') {
       target += '&stage=in.(new,confirmed,completed,cancelled)';
       if (action === 'complete') target += '&stage=neq.cancelled';
