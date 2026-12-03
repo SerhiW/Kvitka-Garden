@@ -43,7 +43,7 @@ async function database<T>(path: string, method = 'GET', body?: unknown): Promis
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new Error('Storage status ' + response.status);
-  return response.json();
+  return response.status === 204 ? null as T : response.json();
 }
 
 async function activeOrders() {
@@ -68,10 +68,12 @@ function cleanDetails(input: unknown): Details {
     const value = details[key];
     if (value && !/^\d{1,8}$/.test(value)) delete details[key];
   }
-  if (details.orderTotal) {
-    const amount = details.orderTotal.replace(',', '.');
-    if (/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) details.orderTotal = amount;
-    else delete details.orderTotal;
+  for (const key of ['orderTotal', 'deliveryFee'] as const) {
+    const value = details[key];
+    if (!value) continue;
+    const amount = value.replace(',', '.');
+    if (/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) details[key] = amount;
+    else delete details[key];
   }
   if (details.bouquetPhoto && !/^data:image\/jpeg;base64,[\w+/]+={0,2}$/.test(details.bouquetPhoto)) {
     delete details.bouquetPhoto;
@@ -82,6 +84,7 @@ function cleanDetails(input: unknown): Details {
   if (details.cardChoice !== 'yes' && details.cardChoice !== 'no') delete details.cardChoice;
   if (details.cardChoice === 'no') delete details.card;
   if (details.method === 'pickup') {
+    delete details.deliveryFee;
     delete details.address;
     delete details.addressExtra;
     delete details.mapPin;
@@ -120,12 +123,21 @@ function badRequest() {
   return json({ error: 'Перевірте введені дані.' }, 400);
 }
 
+async function dailyStats() {
+  const rows: unknown[] = [];
+  while (true) {
+    const page = await database<unknown[]>('flower_order_daily?order=day,hour,stage,channel,customer_type,method&limit=500&offset=' + rows.length);
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
+}
+
 export async function GET(request: Request) {
   try {
     if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
     const [orders, stats] = await Promise.all([
       activeOrders(),
-      database('flower_order_stats?order=channel,customer_type'),
+      dailyStats(),
     ]);
     return json({ orders, stats });
   } catch {
@@ -147,7 +159,13 @@ export async function POST(request: Request) {
       const [order] = await database<Pick<Order, 'details'>[]>(
         'flower_orders?select=details&stage=eq.draft&archived=eq.false&share_token=eq.' + token,
       );
-      return order ? json(order) : json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 404);
+      if (order) {
+        const details = { ...order.details };
+        delete details.internalNote;
+        delete details.consent;
+        return json({ details });
+      }
+      return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 404);
     }
     if (action === 'login') {
       const secret = process.env.KVITKA_ADMIN_SECRET;
@@ -171,13 +189,17 @@ export async function POST(request: Request) {
     if (action === 'submit') {
       if (!valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
       if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) return badRequest();
+      delete details.internalNote;
+      delete details.deliveryFee;
       delete details.orderTotal;
       delete details.bouquetPhoto;
       if (token) {
         const draftQuery = 'flower_orders?stage=eq.draft&archived=eq.false&share_token=eq.' + token;
         const [draft] = await database<Pick<Order, 'details' | 'revision'>[]>(draftQuery + '&select=details,revision');
         if (!draft) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
-        const { orderTotal, bouquetPhoto } = draft.details;
+        const { orderTotal, bouquetPhoto, deliveryFee, internalNote } = draft.details;
+        if (internalNote) details.internalNote = internalNote;
+        if (deliveryFee && details.method === 'delivery') details.deliveryFee = deliveryFee;
         if (orderTotal) details.orderTotal = orderTotal;
         if (bouquetPhoto) details.bouquetPhoto = bouquetPhoto;
         const updated = await database<Order[]>(
@@ -196,38 +218,47 @@ export async function POST(request: Request) {
       return json({ success: true });
     }
     if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
+    if (action === 'clearHistory') {
+      if (![0, 30, 90, 180, 365].includes(body.days)) return badRequest();
+      return json({ removed: await database<number>('rpc/clear_flower_order_history', 'POST', { retention_days: body.days }) });
+    }
+    const payment = option(body.payment, payments, 'unpaid');
+    const advance = payment === 'partial' ? Number(body.advance) : null;
+    if ((action === 'create' || action === 'update') && advance !== null &&
+      (!Number.isFinite(advance) || advance <= 0 || advance > 9999999999.99 ||
+        Math.abs(advance * 100 - Math.round(advance * 100)) > 0.0001)) return badRequest();
     if (action === 'create') {
       const draft = body.draft === true;
       if (!draft && !valid(details)) return badRequest();
       const [order] = await database<Order[]>('flower_orders', 'POST', {
         details, stage: draft ? 'draft' : 'new', share_token: draft ? randomUUID() : null,
         channel: option(body.channel, channels, 'unknown'),
-        customer_type: option(body.customer_type, customerTypes, 'unknown'), seen: true,
+        customer_type: option(body.customer_type, customerTypes, 'unknown'), seen: true, payment, advance,
       });
       return json({ order });
     }
     if (typeof id !== 'string' || !uuid.test(id) || !Number.isSafeInteger(revision) || revision < 0) return badRequest();
     let target = 'flower_orders?archived=eq.false&id=eq.' + id + '&revision=eq.' + revision;
+    if (action === 'delete') {
+      const removed = await database<Order[]>(target, 'DELETE');
+      return removed?.length ? json({ success: true }) : json({ error: 'Замовлення вже змінилося. Оновіть список.' }, 409);
+    }
     let update;
     if (action === 'update') {
       const stage = option(body.stage, stages, 'new');
       if (stage === 'draft') target += '&stage=eq.draft';
       if (stage !== 'draft' && stage !== 'cancelled' && !valid(details)) return badRequest();
-      const payment = option(body.payment, payments, 'unpaid');
-      const advance = payment === 'partial' ? Number(body.advance) : null;
-      if (advance !== null && (!Number.isFinite(advance) || advance <= 0 || advance > 9999999999.99 ||
-        Math.abs(advance * 100 - Math.round(advance * 100)) > 0.0001)) return badRequest();
       update = {
         details, stage, payment, advance, seen: body.seen === true,
         channel: option(body.channel, channels, 'unknown'),
         customer_type: option(body.customer_type, customerTypes, 'unknown'),
         ...(stage !== 'draft' ? { share_token: null } : {}),
       };
-    } else if (action === 'archive' || action === 'cancel') {
-      update = {
-        details: {}, archived: true, share_token: null, advance: null, payment: 'unpaid',
-        ...(action === 'cancel' ? { stage: 'cancelled' } : {}),
-      };
+    } else if (action === 'markSeen' || action === 'complete' || action === 'cancel') {
+      target += '&stage=in.(new,confirmed,completed,cancelled)';
+      if (action === 'complete') target += '&stage=neq.cancelled';
+      update = action === 'markSeen' ? { seen: body.seen === true } :
+        { stage: action === 'complete' ? 'completed' : 'cancelled', share_token: null };
     } else {
       return badRequest();
     }
