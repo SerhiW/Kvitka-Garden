@@ -408,7 +408,7 @@ function OrderDetailRows({ order, change, classify }: {
           </label>);
     })}
     {row('due', 'До оплати', remaining === null ? '—' : money.format(remaining), order.payment !== 'paid' && <div>
-      <label><span className="ko-visually-hidden">До оплати, грн</span><input type="number" min="0" step="0.01" max="99999999.99" readOnly={order.payment === 'paid'}
+      <label><span className="ko-visually-hidden">До оплати, грн</span><input type="number" min="0" step="0.01" max="99999999.99"
         value={dueDraft ?? remaining ?? ''} onChange={event => { setDueDraft(event.target.value); setDueError(''); }}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
         onBlur={event => {
