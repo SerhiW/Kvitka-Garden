@@ -132,3 +132,10 @@
 .ko-detail-row { min-width: 0; }
 .ko-detail-row small { display: block; }
 .ko-payment-dialog { max-width: 32rem; }
+
+.ko-detail-rows { display: block; }
+.ko-detail-row { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr) auto; align-items: start; gap: .45rem; padding: .26rem 0; }
+.ko-detail-row dd, .ko-detail-row label { margin: 0; }
+.ko-detail-row input, .ko-detail-row textarea, .ko-detail-row select { min-width: 0; }
+.ko button.ko-edit-icon { min-height: 1.65rem; min-width: 1.65rem; padding: .1rem .3rem; text-align: center; background: #eef0e6; color: #35422c; }
+.ko-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

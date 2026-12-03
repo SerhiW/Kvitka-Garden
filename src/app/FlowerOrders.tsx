@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { channels, customerTypes, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Calendar from './OrderCalendar';
@@ -351,7 +351,7 @@ function Choices<T extends string>({ label, value, options, change }: {
   </fieldset>;
 }
 
-type Entry = { details: Details; channel: Order['channel']; customer: Order['customer_type'] };
+type Entry = { details: Details };
 
 function AdminFields({ details, change, phoneRequired }: {
   details: Details; change: ChangeDetail; phoneRequired?: boolean;
@@ -362,7 +362,19 @@ function AdminFields({ details, change, phoneRequired }: {
   </>;
 }
 
-function OrderDetailRows({ order, change }: { order: Order; change: ChangeDetail }) {
+function OrderDetailRows({ order, change, classify }: {
+  order: Order; change: ChangeDetail; classify: (change: Partial<Order>) => void;
+}) {
+  const [editing, setEditing] = useState('');
+  function row(key: string, label: string, value: ReactNode, editor?: ReactNode) {
+    const active = editing === key;
+    return <div className="ko-detail-row" key={key}>
+      <dt>{label}</dt>
+      <dd>{active && editor ? editor : value || '—'}</dd>
+      {editor && <button type="button" className="ko-edit-icon" aria-label={(active ? 'Закрити: ' : 'Редагувати: ') + label}
+        aria-expanded={active} onClick={() => setEditing(active ? '' : key)}>{active ? '✓' : '✎'}</button>}
+    </div>;
+  }
   const { details } = order;
   const [dueDraft, setDueDraft] = useState<string | null>(null);
   const [dueError, setDueError] = useState('');
@@ -373,28 +385,30 @@ function OrderDetailRows({ order, change }: { order: Order; change: ChangeDetail
     cardChoice: { yes: 'Так', no: 'Ні' },
   };
   const deliveryKeys = ['recipientType', 'recipient', 'recipientPhone', 'address', 'addressExtra', 'mapPin', 'deliveryFee'];
-  return <div className="ko-detail-rows">
+  return <dl className="ko-summary ko-detail-rows">
     {fields.filter(([key]) => key !== 'consent' &&
       (details.method === 'delivery' || !deliveryKeys.includes(key)) &&
       (details.recipientType !== 'self' || !['recipient', 'recipientPhone'].includes(key)) &&
       (details.cardChoice !== 'no' || key !== 'card')).map(([key, label, type, limit]) => {
       const value = details[key] ?? '';
       const options = choices[key];
-      return <div className="ko-detail-row" key={key}>
-        {key === 'bouquetPhoto' ? <BouquetPhoto value={value} change={photo => change(key, photo)} /> :
-          <label>{label}
+      let shown: ReactNode = options?.[value] ?? value;
+      if (key === 'mapPin' && value.startsWith('https://')) shown = <a href={value} target="_blank" rel="noreferrer">Відкрити карту</a>;
+      if ((key === 'phone' || key === 'recipientPhone') && value) shown = <a href={'tel:' + value}>{value}</a>;
+      // eslint-disable-next-line @next/next/no-img-element
+      if (key === 'bouquetPhoto' && value) shown = <img src={value} alt="Фото букета" width={96} />;
+      return row(key, label, shown, key === 'bouquetPhoto' ? <BouquetPhoto value={value} change={photo => change(key, photo)} /> :
+          <label><span className="ko-visually-hidden">{label}</span>
             {options ? <select value={value} onChange={event => change(key, event.target.value)}>
               <option value="">—</option>
               {Object.entries(options).map(([code, title]) => <option key={code} value={code}>{title}</option>)}
             </select> : ['card', 'comment', 'internalNote', 'wishes'].includes(key) ?
               <textarea rows={2} maxLength={limit} value={value} onChange={event => change(key, event.target.value)} /> :
               <input type={type} maxLength={limit} value={value} onChange={event => change(key, event.target.value)} />}
-          </label>}
-        {key === 'mapPin' && value.startsWith('https://') && <a href={value} target="_blank" rel="noreferrer">Відкрити карту</a>}
-      </div>;
+          </label>);
     })}
-    <div className="ko-detail-row">
-      <label>До оплати, грн<input type="number" min="0" step="0.01" max="99999999.99" readOnly={order.payment === 'paid'}
+    {row('due', 'До оплати', remaining === null ? '—' : money.format(remaining), order.payment !== 'paid' && <div>
+      <label><span className="ko-visually-hidden">До оплати, грн</span><input type="number" min="0" step="0.01" max="99999999.99" readOnly={order.payment === 'paid'}
         value={dueDraft ?? remaining ?? ''} onChange={event => { setDueDraft(event.target.value); setDueError(''); }}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
         onBlur={event => {
@@ -407,9 +421,12 @@ function OrderDetailRows({ order, change }: { order: Order; change: ChangeDetail
           setDueDraft(null);
         }} /></label>
       {dueError && <p className="ko-error" role="alert">{dueError}</p>}
-      {order.payment !== 'paid' && <small>Зміна суми перераховує вартість букета з урахуванням доставки та передоплати.</small>}
-    </div>
-  </div>;
+    </div>)}
+    {row('channel', 'Канал продажу', channels[order.channel],
+      <Choices<Order['channel']> label="Канал продажу" value={order.channel} options={['instagram', 'viber', 'phone']} change={channel => classify({ channel })} />)}
+    {row('customer', 'Тип клієнта', customerTypes[order.customer_type],
+      <Choices<Order['customer_type']> label="Тип клієнта" value={order.customer_type} options={['first', 'repeat']} change={customer_type => classify({ customer_type })} />)}
+  </dl>;
 }
 
 function PaymentActions({ order, busy, save }: {
@@ -562,8 +579,7 @@ export function AdminOrders() {
     setView('');
     setLink('');
     if (entry) { updateEntry(null); return; }
-    updateEntry({ details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) },
-      channel: 'unknown', customer: 'unknown' });
+    updateEntry({ details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) } });
   }
 
   function open(order: Order) {
@@ -597,8 +613,7 @@ export function AdminOrders() {
     if (!entry || busy) return;
     const draft = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'link';
     void run(async () => {
-      const { order } = await api({ action: 'create', draft, details: entry.details,
-        channel: entry.channel, customer_type: entry.customer }) as { order: Order };
+      const { order } = await api({ action: 'create', draft, details: entry.details }) as { order: Order };
       updateEntry(null);
       if (order.share_token) setLink(share(order.share_token));
       if (order.details.date) setFilter(dates => dates.includes(order.details.date!) ? dates : [...dates, order.details.date!]);
@@ -612,8 +627,6 @@ export function AdminOrders() {
     <fieldset disabled={busy}>
       <AdminFields details={entry.details} phoneRequired
         change={(key, value) => updateEntry({ ...entry, details: { ...entry.details, [key]: value } })} />
-        <Choices<Order['channel']> label="Канал продажу" value={entry.channel} options={['instagram', 'viber', 'phone']} change={channel => updateEntry({ ...entry, channel })} />
-        <Choices<Order['customer_type']> label="Тип клієнта" value={entry.customer} options={['first', 'repeat']} change={customer => updateEntry({ ...entry, customer })} />
       <div className="ko-actions">
         <button type="submit">Створити нове замовлення</button>
         <button type="submit" value="link" formNoValidate>Створити посилання для клієнта</button>
@@ -635,7 +648,10 @@ export function AdminOrders() {
       <button disabled={busy}>Увійти</button>
     </form> : <>
       <div className="ko-admin-create">
+        <div className="ko-actions">
         <button type="button" aria-expanded={Boolean(entry)} disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
+          <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
+        </div>
         {creationForm}
       </div>
       {link && <div className="ko-panel">
@@ -644,13 +660,6 @@ export function AdminOrders() {
           await navigator.clipboard.writeText(link); setNotice('Посилання скопійовано.');
         })}>Скопіювати</button>
       </div>}
-      <div className="ko-actions">
-        <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
-        <button type="button" disabled={busy || dirty} onClick={() => void run(async () => {
-          await api({ action: 'logout' }); updateEntry(null); setAuthenticated(false); setOrders([]); setStats([]);
-          setSelected(null); setView(''); setLink('');
-        })}>Вийти</button>
-      </div>
       <section className="ko-panel">
         <h2>Календар замовлень</h2>
         <Calendar selected={filter} select={setFilter} orders={booked} today={today} />
@@ -677,9 +686,7 @@ export function AdminOrders() {
               <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'delete')}>Видалити</button>
             </div>
             {view === order.id && selected?.id === order.id && <div className="ko-panel">
-              <OrderDetailRows order={selected} change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
-              <Choices<Order['channel']> label="Канал продажу" value={selected.channel} options={['instagram', 'viber', 'phone']} change={channel => edit({ channel })} />
-              <Choices<Order['customer_type']> label="Тип клієнта" value={selected.customer_type} options={['first', 'repeat']} change={customer_type => edit({ customer_type })} />
+              <OrderDetailRows key={selected.id} order={selected} classify={edit} change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
               {selected.share_token && <label>Посилання для клієнта<input readOnly
                 value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} /></label>}
               {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
