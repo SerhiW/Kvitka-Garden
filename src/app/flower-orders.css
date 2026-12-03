@@ -150,3 +150,14 @@
 .ko-stats-chart > div { margin-top: .4rem; }
 .ko-stats-chart > div span { display: flex; justify-content: space-between; }
 .ko-stats-chart meter { display: block; width: 100%; accent-color: #52653b; }
+
+.ko-detail-value { display: flex; align-items: flex-start; gap: .35rem; }
+.ko-detail-value > span { min-width: 0; }
+.ko-detail-value > span:empty { display: none; }
+.ko-stats-chart { background: #f7f7f0; padding: .8rem; border-radius: .6rem; }
+.ko-stats-chart > div { margin-top: .65rem; }
+.ko-chart-track { height: .65rem; background: #e4e6da; overflow: hidden; border-radius: 1rem; margin-top: .2rem; }
+.ko-chart-fill { height: 100%; border-radius: inherit; }
+.ko-chart-color-0 { background: #526840; }
+.ko-chart-color-1 { background: #a46338; }
+.ko-chart-color-2 { background: #83867a; }

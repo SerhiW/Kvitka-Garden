@@ -55,13 +55,20 @@ export function OrderSummary({ order }: { order: Order }) {
   </dl>;
 }
 
-function StatsBars({ title, values }: { title: string; values: [string, number][] }) {
-  const max = values.reduce((sum, [, value]) => sum + value, 0) || 1;
+function StatsBars({ title, values, currency = false, share = false }: {
+  title: string; values: [string, number][]; currency?: boolean; share?: boolean;
+}) {
+  const sum = values.reduce((total, [, value]) => total + value, 0);
+  const max = share ? sum : Math.max(0, ...values.map(([, value]) => value));
   return <figure className="ko-stats-chart">
     <figcaption>{title}</figcaption>
-    {values.map(([label, value]) => <div key={label}>
-      <span>{label} <strong>{value}</strong></span>
-      <meter min={0} max={max} value={value} aria-label={label} />
+    {max === 0 && <p>За вибраний період даних немає.</p>}
+    {max > 0 && values.map(([label, value], index) => <div key={label}>
+      <span>{label} <strong>{currency ? money.format(value) : value}
+        {share && ' · ' + Math.round(value / max * 100) + '%'}</strong></span>
+      <div className="ko-chart-track" aria-hidden="true">
+        <div className={'ko-chart-fill ko-chart-color-' + (share ? index % 3 : currency ? 1 : 0)} style={{ width: (value / max * 100) + '%' }} />
+      </div>
     </div>)}
   </figure>;
 }
@@ -89,6 +96,19 @@ export function SalesStats({ rows, today }: { rows: Daily[]; today: string }) {
   const unknown = count(clients) - first - repeat;
   const delivery = count(completed.filter(row => row.method === 'delivery'));
   const pickup = count(completed.filter(row => row.method === 'pickup'));
+  const spansMonths = period === 'year' || (period === 'custom' && from.slice(0, 7) !== to.slice(0, 7));
+  const trend = new Map<string, { orders: number; sales: number }>();
+  for (const row of clients) {
+    const key = spansMonths ? row.day.slice(0, 7) : row.day;
+    const point = trend.get(key) ?? { orders: 0, sales: 0 };
+    point.orders += Number(row.orders);
+    if (row.stage === 'completed') point.sales += Number(row.sales);
+    trend.set(key, point);
+  }
+  const points = Array.from(trend).sort(([a], [b]) => a.localeCompare(b));
+  const trendLabel = (key: string) => spansMonths
+    ? new Intl.DateTimeFormat('uk-UA', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(key + '-01T00:00:00Z'))
+    : displayDate(key).slice(0, 5);
   const percent = (value: number) => count(clients) ? Math.round(value / count(clients) * 100) + '%' : '—';
   return <section className="ko-panel">
     <h2 id="ko-sales-heading">Статистика продажів</h2>
@@ -116,8 +136,10 @@ export function SalesStats({ rows, today }: { rows: Daily[]; today: string }) {
     </div>
     <p>Кількість і частка клієнтів рахуються за замовленнями. {unknown > 0 && "Без позначки типу: " + unknown + "."}</p>
     <div className="ko-grid">
-      <StatsBars title="Замовлення за типом клієнта" values={[[ 'Постійні', repeat ], [ 'Нові', first ], [ 'Без позначки', unknown ]]} />
-      <StatsBars title="Спосіб отримання" values={[[ 'Доставка', delivery ], [ 'Самовивіз', pickup ]]} />
+      <StatsBars title="Замовлення за типом клієнта" share values={[[ 'Постійні', repeat ], [ 'Нові', first ], [ 'Без позначки', unknown ]]} />
+      <StatsBars title="Спосіб отримання" share values={[[ 'Доставка', delivery ], [ 'Самовивіз', pickup ]]} />
+      <StatsBars title={spansMonths ? 'Замовлення за місяцями' : 'Замовлення за датами'} values={points.map(([key, point]) => [trendLabel(key), point.orders])} />
+      <StatsBars title={spansMonths ? 'Продажі за місяцями' : 'Продажі за датами'} currency values={points.filter(([, point]) => point.sales > 0).map(([key, point]) => [trendLabel(key), point.sales])} />
     </div>
   </section>;
 }

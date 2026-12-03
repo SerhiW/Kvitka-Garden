@@ -370,9 +370,10 @@ function OrderDetailRows({ order, change, classify }: {
     const active = editing === key;
     return <div className="ko-detail-row" key={key}>
       <dt>{label}</dt>
-      <dd>{active && editor ? editor : value || '—'}</dd>
+      <dd><div className="ko-detail-value"><span>{active && editor ? null : value || '—'}</span>
       {editor && <button type="button" className="ko-edit-icon" aria-label={(active ? 'Закрити: ' : 'Редагувати: ') + label}
         aria-expanded={active} onClick={() => setEditing(active ? '' : key)}>{active ? '✓' : '✎'}</button>}
+      </div>{active && editor}</dd>
     </div>;
   }
   const { details } = order;
@@ -601,7 +602,7 @@ export function AdminOrders() {
 
   function changeOrder(order: Order, action: 'complete' | 'delete') {
     if (dirty || busy) return;
-    if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди?')) return;
+    if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди? Його також буде вилучено зі статистики.')) return;
     void run(async () => {
       await api({ action, id: order.id, revision: order.revision });
       if (selected?.id === order.id) setSelected(null);
