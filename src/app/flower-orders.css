@@ -139,3 +139,14 @@
 .ko-detail-row input, .ko-detail-row textarea, .ko-detail-row select { min-width: 0; }
 .ko button.ko-edit-icon { min-height: 1.65rem; min-width: 1.65rem; padding: .1rem .3rem; text-align: center; background: #eef0e6; color: #35422c; }
 .ko-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.ko-detail-rows { max-width: 27rem; }
+.ko-detail-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: .55rem; row-gap: .1rem; padding: .25rem 0; }
+.ko-detail-row dt { grid-column: 1; font-size: .82rem; }
+.ko-detail-row dd { grid-column: 1; grid-row: 2; }
+.ko-detail-row .ko-edit-icon { grid-column: 2; grid-row: 1 / span 2; }
+.ko-stats-chart { margin: .5rem 0; }
+.ko-stats-chart figcaption { font-weight: 700; }
+.ko-stats-chart > div { margin-top: .4rem; }
+.ko-stats-chart > div span { display: flex; justify-content: space-between; }
+.ko-stats-chart meter { display: block; width: 100%; accent-color: #52653b; }

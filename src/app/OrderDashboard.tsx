@@ -55,70 +55,69 @@ export function OrderSummary({ order }: { order: Order }) {
   </dl>;
 }
 
+function StatsBars({ title, values }: { title: string; values: [string, number][] }) {
+  const max = values.reduce((sum, [, value]) => sum + value, 0) || 1;
+  return <figure className="ko-stats-chart">
+    <figcaption>{title}</figcaption>
+    {values.map(([label, value]) => <div key={label}>
+      <span>{label} <strong>{value}</strong></span>
+      <meter min={0} max={max} value={value} aria-label={label} />
+    </div>)}
+  </figure>;
+}
+
 export function SalesStats({ rows, today }: { rows: Daily[]; today: string }) {
   const [period, setPeriod] = useState('month');
+  const [month, setMonth] = useState(today.slice(0, 7));
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
-  const [comparison, setComparison] = useState('month');
   const date = new Date(today + 'T00:00:00Z');
   const monday = new Date(date);
   monday.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
   const starts: Record<string, string> = {
-    day: today, week: monday.toISOString().slice(0, 10), month: today.slice(0, 7) + '-01',
-    year: today.slice(0, 4) + '-01-01', custom: from,
+    day: today, week: monday.toISOString().slice(0, 10), year: today.slice(0, 4) + '-01-01', custom: from,
   };
-  const filtered = rows.filter(row => row.day >= starts[period] && row.day <= (period === 'custom' ? to : today));
+  const filtered = rows.filter(row => period === 'month' ? row.day.startsWith(month + '-') :
+    row.day >= starts[period] && row.day <= (period === 'custom' ? to : today));
   const completed = filtered.filter(row => row.stage === 'completed');
+  const clients = filtered.filter(row => row.stage !== 'cancelled' && row.stage !== 'draft');
   const count = (data: Daily[]) => data.reduce((sum, row) => sum + Number(row.orders), 0);
-  const sales = (data: Daily[]) => data.reduce((sum, row) => sum + Number(row.sales), 0);
+  const sales = completed.reduce((sum, row) => sum + Number(row.sales), 0);
   const priced = completed.reduce((sum, row) => sum + Number(row.priced), 0);
-  function group(data: Daily[], key: (row: Daily) => string) {
-    const groups = new Map<string, number>();
-    for (const row of data) {
-      const label = key(row);
-      groups.set(label, (groups.get(label) ?? 0) + Number(row.orders));
-    }
-    return [...groups].sort((a, b) => b[1] - a[1]);
-  }
-  const comparisons = [...new Set(rows.map(row => row.day.slice(0, comparison === 'month' ? 7 : 4)))].sort().reverse();
+  const first = count(clients.filter(row => row.customer_type === 'first'));
+  const repeat = count(clients.filter(row => row.customer_type === 'repeat'));
+  const unknown = count(clients) - first - repeat;
+  const delivery = count(completed.filter(row => row.method === 'delivery'));
+  const pickup = count(completed.filter(row => row.method === 'pickup'));
+  const percent = (value: number) => count(clients) ? Math.round(value / count(clients) * 100) + '%' : '—';
   return <section className="ko-panel">
-    <h2>Статистика продажів</h2>
-    <label>Період <select value={period} onChange={event => setPeriod(event.target.value)}>
-      <option value="day">День</option><option value="week">Тиждень</option><option value="month">Місяць</option>
-      <option value="year">Рік</option><option value="custom">Довільний період</option>
-    </select></label>
-    {period === 'custom' && <div className="ko-grid">
-      <label>Від<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
-      <label>До<input type="date" min={from} value={to} onChange={event => setTo(event.target.value)} /></label>
-    </div>}
+    <h2 id="ko-sales-heading">Статистика продажів</h2>
+    <div className="ko-grid">
+      <label>Період <select value={period} onChange={event => setPeriod(event.target.value)}>
+        <option value="day">День</option><option value="week">Тиждень</option><option value="month">Місяць</option>
+        <option value="year">Рік</option><option value="custom">Довільний період</option>
+      </select></label>
+      {period === 'month' && <label>Місяць<input type="month" value={month}
+        onChange={event => setMonth(event.target.value)} /></label>}
+      {period === 'custom' && <>
+        <label>Від<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
+        <label>До<input type="date" min={from} value={to} onChange={event => setTo(event.target.value)} /></label>
+      </>}
+    </div>
     <div className="ko-dashboard-grid">
       {[
-        ['Усі замовлення', count(filtered)], ['Виконані', count(completed)],
-        ['Скасовані', count(filtered.filter(row => row.stage === 'cancelled'))],
-        ['Обсяг продажів', money.format(sales(completed))],
-        ['Середній чек', priced ? money.format(sales(completed) / priced) : '—'],
-        ['Доставки', count(completed.filter(row => row.method === 'delivery'))],
-        ['Самовивози', count(completed.filter(row => row.method === 'pickup'))],
+        ['Усі замовлення', count(filtered)],
+        ['Обсяг продажів', money.format(sales)],
+        ['Середній чек', priced ? money.format(sales / priced) : '—'],
+        ['Доставки', delivery], ['Самовивози', pickup],
+        ['Постійні клієнти', repeat + ' · ' + percent(repeat)],
+        ['Нові клієнти', first + ' · ' + percent(first)],
       ].map(([label, value]) => <div key={label}>{label}<strong>{value}</strong></div>)}
     </div>
+    <p>Кількість і частка клієнтів рахуються за замовленнями. {unknown > 0 && "Без позначки типу: " + unknown + "."}</p>
     <div className="ko-grid">
-      {([
-        ['Канали залучення', group(completed, row => channels[row.channel] ?? row.channel)],
-        ['Нові та постійні клієнти', group(completed, row => customerTypes[row.customer_type] ?? row.customer_type)],
-        ['Дні тижня', group(completed, row => new Date(row.day + 'T00:00:00Z').toLocaleDateString('uk-UA', { weekday: 'long', timeZone: 'UTC' }))],
-        ['Години отримання', group(completed.filter(row => row.hour), row => row.hour + ':00')],
-      ] as const).map(([label, entries]) => <div key={label}><h3>{label}</h3>
-        {entries.map(([name, orders]) => <p key={name}>{name} — {orders} ({Math.round(orders / count(completed) * 100)}%)</p>)}
-      </div>)}
+      <StatsBars title="Замовлення за типом клієнта" values={[[ 'Постійні', repeat ], [ 'Нові', first ], [ 'Без позначки', unknown ]]} />
+      <StatsBars title="Спосіб отримання" values={[[ 'Доставка', delivery ], [ 'Самовивіз', pickup ]]} />
     </div>
-    <label>Порівняння <select value={comparison} onChange={event => setComparison(event.target.value)}>
-      <option value="month">За місяцями</option><option value="year">За роками</option>
-    </select></label>
-    <table><thead><tr><th>Період</th><th>Виконано</th><th>Продажі</th></tr></thead><tbody>
-      {comparisons.map(key => {
-        const items = rows.filter(row => row.day.startsWith(key) && row.stage === 'completed');
-        return <tr key={key}><td>{key}</td><td>{count(items)}</td><td>{money.format(sales(items))}</td></tr>;
-      })}
-    </tbody></table>
   </section>;
 }

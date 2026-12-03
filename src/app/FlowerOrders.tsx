@@ -422,10 +422,13 @@ function OrderDetailRows({ order, change, classify }: {
         }} /></label>
       {dueError && <p className="ko-error" role="alert">{dueError}</p>}
     </div>)}
-    {row('channel', 'Канал продажу', channels[order.channel],
-      <Choices<Order['channel']> label="Канал продажу" value={order.channel} options={['instagram', 'viber', 'phone']} change={channel => classify({ channel })} />)}
-    {row('customer', 'Тип клієнта', customerTypes[order.customer_type],
-      <Choices<Order['customer_type']> label="Тип клієнта" value={order.customer_type} options={['first', 'repeat']} change={customer_type => classify({ customer_type })} />)}
+    <div className="ko-detail-choices">
+      <dt className="ko-visually-hidden">Класифікація замовлення</dt>
+      <dd>
+        <Choices<Order['channel']> label="Канал продажу" value={order.channel} options={['instagram', 'viber', 'phone']} change={channel => classify({ channel })} />
+        <Choices<Order['customer_type']> label="Тип клієнта" value={order.customer_type} options={['first', 'repeat']} change={customer_type => classify({ customer_type })} />
+      </dd>
+    </div>
   </dl>;
 }
 
@@ -476,6 +479,7 @@ export function AdminOrders() {
   const [link, setLink] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
   const statistics = useRef<HTMLDialogElement>(null);
+  const historyDialog = useRef<HTMLDialogElement>(null);
   const paymentDialog = useRef<HTMLDialogElement>(null);
   const [paymentId, setPaymentId] = useState('');
   const paymentOrder = orders.find(order => order.id === paymentId);
@@ -700,12 +704,13 @@ export function AdminOrders() {
           </li>)}
         </ul>
       </section>
-      <dialog ref={statistics} className="ko-stats-dialog">
+      <dialog ref={statistics} className="ko-stats-dialog" aria-labelledby="ko-sales-heading">
         <button type="button" onClick={() => statistics.current?.close()}>Закрити</button>
         <SalesStats rows={stats} today={today} />
       </dialog>
-      <section className="ko-panel">
-        <h2>Історія</h2>
+      <dialog ref={historyDialog} className="ko-stats-dialog ko-payment-dialog" aria-labelledby="ko-history-heading">
+        <h2 id="ko-history-heading">Історія</h2>
+        {error && <p className="ko-error" role="alert">{error}</p>}
         <label>Очистити історію завершених і скасованих замовлень<select value={retention} onChange={event => setRetention(Number(event.target.value))}>
           <option value="30">Старші за 30 днів</option><option value="90">Старші за 90 днів</option>
           <option value="180">Старші за 180 днів</option><option value="365">Старші за 1 рік</option>
@@ -717,11 +722,15 @@ export function AdminOrders() {
           void run(async () => {
             const data = await api({ action: 'clearHistory', days: retention });
             setSelected(null); setView(''); setReceipt(null);
-            await refresh(); setNotice('Очищено замовлень: ' + data.removed);
+            await refresh(); historyDialog.current?.close(); setNotice('Очищено замовлень: ' + data.removed);
           });
         }}>Очистити історію</button>
-      </section>
-      <button type="button" onClick={() => statistics.current?.showModal()}>Статистика продажів</button>
+        <button type="button" disabled={busy} onClick={() => historyDialog.current?.close()}>Закрити</button>
+      </dialog>
+      <div className="ko-actions">
+        <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>
+        <button type="button" onClick={() => statistics.current?.showModal()}>Статистика продажів</button>
+      </div>
       <dialog ref={paymentDialog} className="ko-stats-dialog ko-payment-dialog" aria-label="Оплата замовлення" onClose={() => setPaymentId('')}>
         <h2>Оплата замовлення {paymentOrder && '№' + orderNumber(paymentOrder)}</h2>
         {error && <p className="ko-error" role="alert">{error}</p>}
