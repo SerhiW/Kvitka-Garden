@@ -7,7 +7,9 @@ export const fields = [
   ['budgetMin', 'Бюджет від, грн', 'text', 8],
   ['budgetMax', 'Бюджет до, грн', 'text', 8],
   ['wishes', 'Побажання до букета', 'text', 500],
-  ['orderTotal', 'Погоджена вартість букета, грн', 'text', 11],
+  ['orderTotal', 'Вартість букета, грн', 'text', 11],
+  ['deliveryFee', 'Вартість доставки, грн', 'text', 11],
+  ['internalNote', 'Внутрішня примітка', 'text', 1000],
   ['bouquetPhoto', 'Фото букета', 'text', 90000],
   ['bouquet', 'Букет або побажання', 'text', 300],
   ['method', 'Отримання', 'select', 20],
@@ -29,13 +31,15 @@ export const stages = {
 };
 export const channels = {
   unknown: 'Не вказано', instagram: 'Instagram', website: 'Сайт',
-  shop: 'Кав’ярня', phone: 'Телефон', recommendation: 'Рекомендація', other: 'Інше',
+  maps: 'Google Maps', google: 'Google пошук', shop: 'Квіткарня', phone: 'Телефон', recommendation: 'Рекомендація', other: 'Інше',
 };
 export const customerTypes = { unknown: 'Не вказано', first: 'Новий', repeat: 'Постійний' };
 export const payments = { unpaid: 'Неоплачене', partial: 'Оплачено частково', paid: 'Оплачене повністю' };
 
 export type Order = {
   id: string;
+  order_number?: number;
+  created_at?: string;
   details: Details;
   stage: keyof typeof stages;
   channel: keyof typeof channels;

@@ -91,3 +91,28 @@
   isolation: isolate;
   z-index: 0;
 }
+
+.ko-admin { max-width: 70rem; }
+.ko-dashboard-grid { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: .8rem 0; }
+.ko-dashboard-grid > div, .ko-order-cards > li { padding: .85rem; border: 1px solid #e9e1d4; border-radius: .6rem; }
+.ko-dashboard-grid strong { display: block; font-size: 1.35rem; }
+.ko-order-cards { display: grid; gap: .65rem; }
+.ko-summary { overflow-wrap: anywhere; }
+.ko-summary dt { font-weight: 650; }
+.ko-summary dd { margin: 0 0 .55rem; white-space: pre-wrap; }
+.ko-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: #57a05b; }
+.ko-dot-new { background: #e1a400; }
+.ko-receipt { display: none; }
+
+@media print {
+  @page { margin: 2mm; }
+  body:has(.ko-receipt) * { visibility: hidden; }
+  body:has(.ko-receipt) .ko-receipt,
+  body:has(.ko-receipt) .ko-receipt * { visibility: visible; }
+  .ko-admin > :not(.ko-receipt) { display: none !important; }
+  .ko-admin .ko-receipt { display: block; color: #000; font: 10pt/1.25 sans-serif; }
+  .ko-receipt-58 { width: min(54mm, 100%); }
+  .ko-receipt-80 { width: min(76mm, 100%); }
+  .ko-receipt h1, .ko-receipt h2 { font-size: 12pt; margin: 0 0 2mm; }
+  .ko-receipt .ko-summary > div { break-inside: avoid; }
+}

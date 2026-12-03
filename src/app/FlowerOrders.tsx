@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from './flower-order-fields';
+import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
 import './flower-orders.css';
 
 const endpoint = '/api/flower-orders';
-type Stats = Pick<Order, 'channel' | 'customer_type'> & { orders: number };
 
 async function api(body?: object) {
   const response = await fetch(endpoint, {
@@ -44,12 +44,13 @@ function OrderFields({ value, change, required }: {
   const cardChoice = value.cardChoice || (value.card ? 'yes' : 'no');
   const timeOptions = value.time && !times.includes(value.time) ? [...times, value.time].sort() : times;
   const order = ['name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
-    'address', 'addressExtra', 'mapPin', 'date', 'time', 'bouquet', 'budgetMin', 'budgetMax', 'wishes', 'orderTotal', 'bouquetPhoto', 'cardChoice', 'card', 'comment', 'consent'];
+    'address', 'addressExtra', 'mapPin', 'date', 'time', 'bouquet', 'budgetMin', 'budgetMax', 'wishes', 'orderTotal', 'deliveryFee', 'bouquetPhoto', 'cardChoice', 'card', 'comment', 'internalNote', 'consent'];
   const sortedFields = [...fields].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
 
   return <div className="ko-grid">
     {sortedFields.filter(([key]) => {
-      if (key === 'bouquetPhoto') return false;
+      if (key === 'bouquetPhoto' || key === 'consent') return false;
+      if (key === 'deliveryFee') return value.method === 'delivery';
       if (key === 'address' || key === 'addressExtra' || key === 'mapPin' || key === 'recipientType') return value.method === 'delivery';
       if (key === 'recipient' || key === 'recipientPhone') return value.method === 'delivery' && recipient === 'other';
       if (key === 'card') return cardChoice === 'yes';
@@ -65,16 +66,17 @@ function OrderFields({ value, change, required }: {
             <option value="">{key === 'time' ? 'Оберіть бажаний час' : 'Оберіть варіант'}</option>
             {(type === 'time' ? timeOptions.map(time => [time, time]) : optionsByField[key as keyof typeof optionsByField])
               .map(([id, name]) => <option value={id} key={id}>{name}</option>)}
-          </select> : key === 'card' || key === 'comment' ?
+          </select> : key === 'card' || key === 'comment' || key === 'internalNote' ?
             <textarea rows={2} maxLength={max} required={mandatory} value={selected} onChange={event => set(event.target.value)} /> :
-            <input type={type} inputMode={key === 'orderTotal' ? 'decimal' : undefined} maxLength={max} required={mandatory}
+            <input type={type} inputMode={key === 'orderTotal' || key === 'deliveryFee' ? 'decimal' : undefined} maxLength={max} required={mandatory}
               placeholder={key === 'name' ? '@username або ім’я' : key === 'mapPin' ? 'https://maps.app.goo.gl/…' : undefined}
               value={selected} onChange={event => set(event.target.value)} />}
         </label>
         {key === 'method' && value.method === 'pickup' &&
           <p>Львів, вул. Тракт Глинянський, 1Е. <a href={pickupMaps} target="_blank" rel="noreferrer">Відкрити карту</a></p>}
-        {key === 'mapPin' &&
-          <p><a href="https://www.google.com/maps/" target="_blank" rel="noreferrer">Поставити мітку в Google Maps</a> і вставити посилання сюди.</p>}
+        {key === 'mapPin' && <details><summary>Позначити місце на карті</summary>
+          <OrderMap value={selected} change={set} />
+        </details>}
       </div>;
     })}
   </div>;
@@ -386,9 +388,21 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   </main>;
 }
 
+function PaymentTotals({ details, payment, advance }: {
+  details: Details; payment: Order['payment']; advance: string;
+}) {
+  const sum = total(details);
+  const paid = payment === 'partial' ? Number(advance) || 0 : 0;
+  const rest = payment === 'paid' ? 0 : sum === null ? null : Math.max(0, (Math.round(sum * 100) - Math.round(paid * 100)) / 100);
+  return <div className="ko-payment-totals">
+    <p>Загальна вартість <strong>{sum === null ? '—' : money.format(sum)}</strong></p>
+    <p>Залишок до оплати <strong>{rest === null ? '—' : money.format(rest)}</strong></p>
+  </div>;
+}
+
 export function AdminOrders() {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [stats, setStats] = useState<Stats[]>([]);
+  const [stats, setStats] = useState<Daily[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(true);
@@ -401,8 +415,42 @@ export function AdminOrders() {
   const [customer, setCustomer] = useState<Order['customer_type']>('unknown');
   const [filter, setFilter] = useState(() => kyivDate(0));
   const [advance, setAdvance] = useState('');
+  const [newPayment, setNewPayment] = useState<Order['payment']>('unpaid');
   const editorTitle = useRef<HTMLHeadingElement>(null);
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState<Order | null>(null);
+  const [receipt, setReceipt] = useState<Order | null>(null);
+  const [width, setWidth] = useState<'58' | '80'>('80');
+  const [retention, setRetention] = useState(90);
+  const [baseline, setBaseline] = useState('');
   const selectedId = selected?.id;
+  const today = kyivDate(0);
+  const search = query.trim().toLocaleLowerCase().replace(/^[@№]/, '');
+  const phoneDigits = search.replace(/\D/g, '');
+  const booked = orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled');
+  const shown = orders.filter(order => search
+    ? [order.details.name, order.details.recipient, orderNumber(order)].some(value => value?.toLocaleLowerCase().includes(search)) ||
+      Boolean(phoneDigits && /^[+\d ()-]+$/.test(search) && [order.details.phone, order.details.recipientPhone].some(value => value?.replace(/\D/g, '').includes(phoneDigits)))
+    : !filter || order.details.date === filter)
+    .sort((a, b) => (a.details.date || '9999').localeCompare(b.details.date || '9999') ||
+      (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
+  const snapshot = creating ? JSON.stringify([details, channel, customer, advance, newPayment]) : JSON.stringify([selected, advance]);
+  const dirty = Boolean((creating || selected) && snapshot !== baseline);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!receipt) return;
+    const finish = () => setReceipt(null);
+    window.addEventListener('afterprint', finish, { once: true });
+    window.print();
+    return () => window.removeEventListener('afterprint', finish);
+  }, [receipt]);
 
   useEffect(() => {
     if (creating || selectedId) editorTitle.current?.focus();
@@ -416,7 +464,11 @@ export function AdminOrders() {
   }
 
   useEffect(() => {
-    fetch(endpoint, { cache: 'no-store' }).then(async response => {
+    const fragment = window.location.hash;
+    const key = new URLSearchParams(fragment.slice(1)).get('access');
+    if (key !== null) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    const session = key ? api({ action: 'login', password: key }) : Promise.resolve();
+    session.then(() => fetch(endpoint, { cache: 'no-store' })).then(async response => {
       if (response.status === 401) return;
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
@@ -437,7 +489,9 @@ export function AdminOrders() {
   function open(order: Order) {
     setCreating(null);
     setSelected(order);
-    setAdvance(order.advance === null ? '' : String(order.advance));
+    const amount = order.advance === null ? '' : String(order.advance);
+    setAdvance(amount);
+    setBaseline(JSON.stringify([order, amount]));
   }
 
   function share(token: string) {
@@ -447,15 +501,35 @@ export function AdminOrders() {
   function startOrder(mode: 'new' | 'personal') {
     setSelected(null);
     setCreating(mode);
-    setDetails(filter ? { date: filter } : {});
+    const initial: Details = { method: 'delivery', recipientType: 'self', ...(filter ? { date: filter } : {}) };
+    setDetails(initial);
+    setAdvance('');
+    setNewPayment('unpaid');
+    setBaseline(JSON.stringify([initial, 'unknown', 'unknown', '', 'unpaid']));
     setChannel('unknown');
     setCustomer('unknown');
     setError('');
     setNotice('');
   }
 
-  return <main className="ko">
-    <h1>Замовлення Kvitka</h1>
+  function mayLeave() { return !dirty || window.confirm('Відкинути незбережені зміни?'); }
+
+  function changeOrder(order: Order, action: 'markSeen' | 'complete' | 'cancel' | 'delete') {
+    if (!mayLeave()) return;
+    if ((action === 'delete' || action === 'cancel') &&
+      !window.confirm(action === 'delete' ? 'Видалити замовлення назавжди та вилучити його зі статистики?' : 'Скасувати це замовлення?')) return;
+    void run(async () => {
+      await api({ action, id: order.id, revision: order.revision, seen: !order.seen });
+      setSelected(null);
+      setCreating(null);
+      setView(null);
+      await refresh();
+    });
+  }
+
+  return <main className="ko ko-admin">
+    <h1>Kvitka.garden</h1>
+    <p>Управління замовленнями</p>
     {error && <p className="ko-error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {!authenticated ? <form className="ko-panel" onSubmit={event => {
@@ -467,39 +541,67 @@ export function AdminOrders() {
       <button disabled={busy}>Увійти</button>
     </form> : <>
       <div className="ko-actions">
-        <button type="button" disabled={busy} onClick={() => startOrder('new')}>Нове замовлення</button>
-        <button type="button" disabled={busy} onClick={() => startOrder('personal')}>Персональне замовлення</button>
+        <button type="button" disabled={busy} onClick={() => { if (mayLeave()) startOrder('new'); }}>Нове замовлення</button>
+        <button type="button" disabled={busy} onClick={() => { if (mayLeave()) startOrder('personal'); }}>Персональне замовлення</button>
         <button type="button" disabled={busy} onClick={() => void run(refresh)}>Оновити</button>
-        <button type="button" disabled={busy} onClick={() => void run(async () => {
+        <button type="button" disabled={busy} onClick={() => { if (mayLeave()) void run(async () => {
           await api({ action: 'logout' }); setAuthenticated(false); setOrders([]); setStats([]); setSelected(null); setCreating(null);
-        })}>Вийти</button>
+        }); }}>Вийти</button>
+      </div>
+      <div className="ko-dashboard-grid">
+        <div>На сьогодні<strong>{booked.filter(order => order.details.date === today).length}</strong></div>
+        <div>Неопрацьовані<strong>{booked.filter(order => !order.seen).length}</strong></div>
+        <div>Майбутні<strong>{booked.filter(order => (order.details.date ?? '') > today).length}</strong></div>
       </div>
       <section className="ko-panel">
         <h2>Календар замовлень</h2>
-        <Calendar selected={filter} select={setFilter} orders={orders} />
-        <ul className="ko-list">
-          {orders.filter(order => !filter || order.details.date === filter).map(order => <li key={order.id}>
-            <button onClick={() => open(order)}>
-              {!order.seen && '● '}{order.details.date || 'Без дати'} {order.details.time} · {order.details.name || 'Без імені'} · {stages[order.stage]}
-            </button>
+        <Calendar selected={filter} select={date => { setFilter(date); setQuery(''); }} orders={orders} today={today} />
+      </section>
+      <section className="ko-panel">
+        <label>Пошук за ніком, іменем, телефоном або номером замовлення
+          <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <h2>{search ? 'Результати пошуку' : filter ? 'Замовлення на ' + displayDate(filter) : 'Усі замовлення'} · {shown.length}</h2>
+        {shown.length === 0 && <p>Замовлень немає.</p>}
+        <ul className="ko-order-cards">
+          {shown.map(order => <li key={order.id}>
+            <strong>{order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
+            <p>{order.details.name || 'Без імені'} · {stages[order.stage]} · {order.seen ? 'Опрацьовано' : 'Неопрацьовано'}</p>
+            <p>{order.details.method === 'delivery' ? 'Доставка' : order.details.method === 'pickup' ? 'Самовивіз' : 'Спосіб не обрано'} · {payments[order.payment]}
+              {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
+            {order.payment === 'partial' && <p>Передоплата {money.format(order.advance ?? 0)}
+              {balance(order) !== null && ' · Залишок ' + money.format(balance(order)!)}</p>}
+            <div className="ko-actions">
+              <button type="button" onClick={() => setView(view?.id === order.id ? null : order)}>Деталі</button>
+              <button type="button" onClick={() => { if (mayLeave()) open(order); }}>Редагувати</button>
+              <button type="button" onClick={() => setReceipt({ ...order })}>Друк</button>
+              {order.stage !== 'draft' && <button type="button" disabled={busy} onClick={() => changeOrder(order, 'markSeen')}>
+                {order.seen ? 'Зняти позначку' : 'Опрацьовано'}
+              </button>}
+            </div>
+            {view?.id === order.id && <OrderSummary order={order} />}
           </li>)}
         </ul>
-        {!orders.some(order => !filter || order.details.date === filter) && <p>Замовлень немає.</p>}
       </section>
-      {creating && <section key={creating} className="ko-panel">
+      {creating && <form key={creating} className="ko-panel" onSubmit={event => {
+        event.preventDefault();
+        void run(async () => {
+          const data = await api({ action: 'create', draft: creating === 'personal', details, channel, customer_type: customer, payment: newPayment, advance });
+          open(data.order); await refresh();
+        });
+      }}>
         <h2 ref={editorTitle} tabIndex={-1}>{creating === 'personal' ? 'Персональне замовлення' : 'Нове замовлення'}</h2>
         <OrderFields value={details} change={setDetails} />
         <BouquetPhoto value={details.bouquetPhoto || ''} change={photo => setDetails(previous => ({ ...previous, bouquetPhoto: photo }))} />
         <Select label="Канал продажу" value={channel} options={channels} change={setChannel} />
         <Select label="Клієнт" value={customer} options={customerTypes} change={setCustomer} />
-        <div className="ko-actions">
-          <button disabled={busy} onClick={() => void run(async () => {
-            const data = await api({ action: 'create', draft: creating === 'personal', details, channel, customer_type: customer });
-            open(data.order); await refresh();
-          })}>{creating === 'personal' ? 'Створити посилання для клієнта' : 'Зберегти замовлення'}</button>
-          <button onClick={() => setCreating(null)}>Закрити</button>
-        </div>
-      </section>}
+        <Select label="Оплата" value={newPayment} options={payments} change={setNewPayment} />
+        {newPayment === 'partial' && <label>Сума передоплати, грн<input type="number" required min="0.01" step="0.01" value={advance} onChange={event => setAdvance(event.target.value)} /></label>}
+        <PaymentTotals details={details} payment={newPayment} advance={advance} />
+        <button type="button" onClick={() => { if (mayLeave()) setCreating(null); }}>Закрити</button>
+        {dirty && <div className="ko-save"><button disabled={busy}>{creating === 'personal' ? 'Створити посилання для клієнта' : 'Зберегти дані'}</button></div>}
+        {!dirty && creating === 'personal' && <div className="ko-actions"><button disabled={busy}>Створити посилання для клієнта</button></div>}
+      </form>}
       {selected && <form className="ko-panel" onSubmit={event => {
         event.preventDefault();
         void run(async () => {
@@ -524,6 +626,7 @@ export function AdminOrders() {
           {selected.payment === 'partial' && <label>Сума передоплати, грн<input type="number" required
             step="0.01" min="0.01" max="9999999999.99" value={advance} onChange={event => setAdvance(event.target.value)} /></label>}
         </div>
+        <PaymentTotals details={selected.details} payment={selected.payment} advance={advance} />
         <label className="ko-check"><input type="checkbox" checked={selected.seen}
           onChange={event => setSelected({ ...selected, seen: event.target.checked })} /> Повідомлення переглянуто</label>
         {selected.share_token && <label>Посилання для клієнта
@@ -533,25 +636,42 @@ export function AdminOrders() {
           })}>Скопіювати</button>
         </label>}
         <div className="ko-actions">
-          {(['archive', 'cancel'] as const).map(action => <button key={action} type="button" disabled={busy} onClick={() => {
-            const label = action === 'archive' ? 'Стерти дані замовлення, зберігши його внесок у статистику?' : 'Видалити дані скасованого замовлення?';
-            if (window.confirm(label)) void run(async () => {
-              await api({ id: selected.id, revision: selected.revision, action });
-              setSelected(null); await refresh();
-            });
-          }}>{action === 'archive' ? 'Очистити історію' : 'Скасувати й видалити'}</button>)}
-          <button type="button" onClick={() => setSelected(null)}>Закрити</button>
+          {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
+            <button type="button" disabled={busy} onClick={() => changeOrder(selected, 'complete')}>Виконано</button>}
+          {selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
+            <button type="button" disabled={busy} onClick={() => changeOrder(selected, 'cancel')}>Скасувати</button>}
+          <button type="button" disabled={busy} onClick={() => changeOrder(selected, 'delete')}>Видалити</button>
+          <button type="button" onClick={() => { if (mayLeave()) setSelected(null); }}>Закрити</button>
         </div>
-        <div className="ko-save"><button disabled={busy}>Зберегти дані</button></div>
+        {dirty && <div className="ko-save"><button disabled={busy}>Зберегти дані</button></div>}
       </form>}
+      <SalesStats rows={stats} today={today} />
       <section className="ko-panel">
-        <h2>Статистика замовлень</h2>
-        <table><thead><tr><th>Канал</th><th>Клієнт</th><th>Замовлень</th></tr></thead>
-          <tbody>{stats.map(row => <tr key={row.channel + row.customer_type}>
-            <td>{channels[row.channel]}</td><td>{customerTypes[row.customer_type]}</td><td>{row.orders}</td>
-          </tr>)}</tbody>
-        </table>
+        <h2>Налаштування та історія</h2>
+        <label>Ширина бланка<select value={width} onChange={event => setWidth(event.target.value === '58' ? '58' : '80')}>
+          <option value="58">58 мм</option><option value="80">80 мм</option>
+        </select></label>
+        <label>Очистити історію завершених і скасованих замовлень<select value={retention} onChange={event => setRetention(Number(event.target.value))}>
+          <option value="30">Старші за 30 днів</option><option value="90">Старші за 90 днів</option>
+          <option value="180">Старші за 180 днів</option><option value="365">Старші за 1 рік</option>
+          <option value="0">Уся завершена історія до сьогодні</option>
+        </select></label>
+        <p>Статистика зберігається після очищення.</p>
+        <button type="button" disabled={busy} onClick={() => {
+          if (!mayLeave() || !window.confirm('Безповоротно видалити персональні дані завершених і скасованих замовлень за вибраний період?')) return;
+          void run(async () => {
+            const data = await api({ action: 'clearHistory', days: retention });
+            setSelected(null); setCreating(null); setView(null); setReceipt(null);
+            await refresh(); setNotice('Очищено замовлень: ' + data.removed);
+          });
+        }}>Очистити історію</button>
       </section>
+      {receipt && <div className={'ko-receipt ko-receipt-' + width}>
+        <h1>KVITKA.GARDEN</h1>
+        <h2>Замовлення №{orderNumber(receipt)}</h2>
+        <OrderSummary order={receipt} />
+        <p>□ Букет підготовлено</p><p>□ Замовлення виконано</p>
+      </div>}
     </>}
   </main>;
 }
