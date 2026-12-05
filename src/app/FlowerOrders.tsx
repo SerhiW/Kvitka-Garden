@@ -324,18 +324,13 @@ function AdminFields({ details, change, phoneRequired }: {
   </>;
 }
 
-function OrderDetailRows({ order, change, classify }: {
-  order: Order; change: ChangeDetail; classify: (change: Partial<Order>) => void;
+function OrderDetailRows({ order, change, classify, editing }: {
+  order: Order; change: ChangeDetail; classify: (change: Partial<Order>) => void; editing: boolean;
 }) {
-  const [editing, setEditing] = useState('');
   function row(key: string, label: string, value: ReactNode, editor?: ReactNode) {
-    const active = editing === key;
     return <div className="ko-detail-row" key={key}>
       <dt>{label}</dt>
-      <dd><div className="ko-detail-value"><span>{active && editor ? null : value || '—'}</span>
-      {editor && <button type="button" className="ko-edit-icon" aria-label={(active ? 'Закрити: ' : 'Редагувати: ') + label}
-        aria-expanded={active} onClick={() => setEditing(active ? '' : key)}>{active ? '✓' : '✎'}</button>}
-      </div>{active && editor}</dd>
+      <dd>{editing && editor ? editor : value || '—'}</dd>
     </div>;
   }
   const { details } = order;
@@ -438,7 +433,9 @@ export function AdminOrders() {
   const [entry, setEntry] = useState<Entry | null>(null);
   const [selected, setSelected] = useState<Order | null>(null);
   const [baseline, setBaseline] = useState('');
-  const [view, setView] = useState('');
+  const [editingDetails, setEditingDetails] = useState(false);
+  const newOrderDialog = useRef<HTMLDialogElement>(null);
+  const detailsDialog = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState(() => [kyivDate(0)]);
   const [undated, setUndated] = useState(false);
   const [receipt, setReceipt] = useState<Order | null>(null);
@@ -547,15 +544,16 @@ export function AdminOrders() {
   function startOrder() {
     if (dirty || busy) return;
     setSelected(null);
-    setView('');
     setLink('');
-    if (entry) { updateEntry(null); return; }
-    updateEntry({ details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) } });
+    if (!entry) updateEntry({ details: { ...customerDefaults, ...(filter.length === 1 ? { date: filter[0] } : {}) } });
+    newOrderDialog.current?.showModal();
   }
 
   function open(order: Order) {
     if (dirty || busy) return;
     setSelected(order);
+    setEditingDetails(false);
+    detailsDialog.current?.showModal();
     setBaseline(JSON.stringify(order));
     setSaveFailed(false);
   }
@@ -572,7 +570,7 @@ export function AdminOrders() {
     void run(async () => {
       await api({ action, id: order.id, revision: order.revision });
       if (selected?.id === order.id) setSelected(null);
-      if (view === order.id) setView('');
+      if (selected?.id === order.id) detailsDialog.current?.close();
       await refresh();
     });
   }
@@ -586,6 +584,7 @@ export function AdminOrders() {
     void run(async () => {
       const { order } = await api({ action: 'create', draft, details: entry.details }) as { order: Order };
       updateEntry(null);
+      newOrderDialog.current?.close();
       if (order.share_token) setLink(share(order.share_token));
       if (order.details.date) setFilter(dates => dates.includes(order.details.date!) ? dates : [...dates, order.details.date!]);
       else setUndated(true);
@@ -620,11 +619,19 @@ export function AdminOrders() {
     </form> : <>
       <div className="ko-admin-create">
         <div className="ko-actions">
-        <button type="button" aria-expanded={Boolean(entry)} disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
+        <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
           <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
         </div>
-        {creationForm}
       </div>
+      <dialog ref={newOrderDialog} className="ko-stats-dialog" aria-labelledby="ko-new-order-heading"
+        onCancel={event => { if (busy) event.preventDefault(); }}>
+        <div className="ko-dialog-header">
+          <h2 id="ko-new-order-heading">Нове замовлення</h2>
+          <button type="button" disabled={busy} onClick={() => newOrderDialog.current?.close()}>Закрити</button>
+        </div>
+        {error && <p className="ko-error" role="alert">{error}</p>}
+        {creationForm}
+      </dialog>
       {link && <div className="ko-panel">
         <label>Посилання для клієнта<input readOnly value={link} onFocus={event => event.currentTarget.select()} /></label>
         <button type="button" onClick={() => void run(async () => {
@@ -647,30 +654,41 @@ export function AdminOrders() {
             <p>{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
             <div className="ko-actions">
-              <button type="button" aria-expanded={view === order.id} disabled={busy || dirty} onClick={() => {
-                if (view === order.id) { setView(''); setSelected(null); }
-                else { open(order); setView(order.id); }
-              }}>Деталі</button>
+              <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={() => open(order)}>Деталі</button>
               <button type="button" onClick={() => setReceipt({ ...order })}>Друк</button>
               <button type="button" className={'ko-payment-' + order.payment}
                 disabled={busy || dirty} onClick={() => { setPaymentId(order.id); paymentDialog.current?.showModal(); }}>{payments[order.payment]}</button>
               <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'delete')}>Видалити</button>
             </div>
-            {view === order.id && selected?.id === order.id && <div className="ko-panel">
-              <OrderDetailRows key={selected.id} order={selected} classify={edit} change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
-              {selected.share_token && <label>Посилання для клієнта<input readOnly
-                value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} /></label>}
-              {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
-                <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'complete')}>Завершити замовлення</button>}
-              {dirty && <p role="status">{saveFailed ? 'Зміни ще не збережено.' : 'Автоматичне збереження…'}</p>}
-              {saveFailed && <div className="ko-actions">
-                <button type="button" disabled={busy} onClick={() => setSaveFailed(false)}>Повторити збереження</button>
-                <button type="button" disabled={busy} onClick={() => { setSelected(null); setView(''); setSaveFailed(false); }}>Відкинути зміни</button>
-              </div>}
-            </div>}
+
           </li>)}
         </ul>
       </section>
+      <dialog ref={detailsDialog} className="ko-stats-dialog ko-payment-dialog" aria-labelledby="ko-details-heading"
+        onClose={() => { setSelected(null); setEditingDetails(false); }}
+        onCancel={event => { if (dirty || busy) event.preventDefault(); }}>
+        <div className="ko-dialog-header">
+          <h2 id="ko-details-heading">Деталі замовлення{selected && ' №' + orderNumber(selected)}</h2>
+          <div className="ko-actions">
+            <button type="button" disabled={busy || dirty} aria-pressed={editingDetails}
+              onClick={() => setEditingDetails(!editingDetails)}>{editingDetails ? 'Готово' : 'Редагувати'}</button>
+            <button type="button" disabled={busy || dirty} onClick={() => detailsDialog.current?.close()}>Закрити</button>
+          </div>
+        </div>
+        {error && <p className="ko-error" role="alert">{error}</p>}
+        {selected && <>
+              <OrderDetailRows key={selected.id} order={selected} classify={edit} editing={editingDetails} change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
+              {selected.share_token && <label>Посилання для клієнта<input readOnly
+                value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} /></label>}
+              {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
+                <button type="button" disabled={busy || dirty} onClick={() => changeOrder(selected, 'complete')}>Завершити замовлення</button>}
+              {dirty && <p role="status">{saveFailed ? 'Зміни ще не збережено.' : 'Автоматичне збереження…'}</p>}
+              {saveFailed && <div className="ko-actions">
+                <button type="button" disabled={busy} onClick={() => setSaveFailed(false)}>Повторити збереження</button>
+                <button type="button" disabled={busy} onClick={() => { detailsDialog.current?.close(); setSaveFailed(false); }}>Відкинути зміни</button>
+              </div>} 
+        </>}
+      </dialog>
       <dialog ref={statistics} className="ko-stats-dialog" aria-labelledby="ko-sales-heading">
         <button type="button" onClick={() => statistics.current?.close()}>Закрити</button>
         <SalesStats rows={stats} today={today} />
@@ -684,15 +702,17 @@ export function AdminOrders() {
           <option value="0">Уся завершена історія до сьогодні</option>
         </select></label>
         <p>Статистика зберігається після очищення.</p>
+        <div className="ko-actions ko-history-actions">
         <button type="button" disabled={busy || dirty} onClick={() => {
           if (!window.confirm('Безповоротно видалити персональні дані завершених і скасованих замовлень за вибраний період?')) return;
           void run(async () => {
             const data = await api({ action: 'clearHistory', days: retention });
-            setSelected(null); setView(''); setReceipt(null);
+            setSelected(null); setReceipt(null);
             await refresh(); historyDialog.current?.close(); setNotice('Очищено замовлень: ' + data.removed);
           });
         }}>Очистити історію</button>
         <button type="button" disabled={busy} onClick={() => historyDialog.current?.close()}>Закрити</button>
+        </div>
       </dialog>
       <div className="ko-actions">
         <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>

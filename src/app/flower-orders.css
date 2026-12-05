@@ -161,3 +161,7 @@
 .ko-chart-color-0 { background: #526840; }
 .ko-chart-color-1 { background: #a46338; }
 .ko-chart-color-2 { background: #83867a; }
+
+.ko-dialog-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin-bottom: .6rem; }
+.ko-dialog-header .ko-actions { margin: 0; }
+.ko-history-actions { gap: 1rem; }
