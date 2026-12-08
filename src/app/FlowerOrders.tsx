@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { addressConfirmation, channels, customerTypes, fields, payments, type Details, type Order } from './flower-order-fields';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
@@ -39,11 +39,18 @@ const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '
 
 type ChangeDetail = (key: keyof Details, value: string) => void;
 
+function changeFormDetail(details: Details, key: keyof Details, value: string): Details {
+  const updated = { ...details, [key]: value };
+  if (key === 'address') delete updated.addressExtra;
+  return updated;
+}
+
 function CustomerFields({ details, change, phoneRequired, allowPast, contactOptions }: {
   details: Details; change: ChangeDetail; phoneRequired?: boolean; allowPast?: boolean; contactOptions?: ReactNode;
 }) {
   const [showPin, setShowPin] = useState(false);
   const [showDate, setShowDate] = useState(false);
+  const addressHint = useId();
   const dateInput = useRef<HTMLInputElement>(null);
   const [hour, minute] = (details.time || ':').split(':');
   const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
@@ -101,10 +108,12 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
           {confirmAddress ? details.recipientType === 'other' && <p className="ko-form-note">
             Зателефонуємо отримувачу за вказаним номером.
           </p> : <>
-            <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
-              onChange={e => change('address', e.target.value)} /></label>
-            <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
-              onChange={e => change('addressExtra', e.target.value)} /></label>
+            <label>Повна адреса<textarea rows={2} autoComplete="street-address" aria-describedby={addressHint}
+              value={[details.address, details.addressExtra].filter(Boolean).join(', ')}
+              maxLength={deliveryAddressLimit} onChange={e => change('address', e.target.value)} /></label>
+            <p id={addressHint} className="ko-form-note">
+              Населений пункт, вулиця, будинок. За потреби додайте квартиру, під’їзд і поверх.
+            </p>
             <label className="ko-check"><input type="checkbox" checked={pin} onChange={e => {
               setShowPin(e.target.checked);
               if (!e.target.checked) change('mapPin', '');
@@ -229,7 +238,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   function change(key: keyof Details, value: string) {
-    setDetails(previous => ({ ...previous, [key]: value }));
+    setDetails(previous => changeFormDetail(previous, key, value));
   }
 
   function forgetContact() {
@@ -683,7 +692,7 @@ export function AdminOrders() {
   const creationForm = entry && <form className="ko-panel ko-order-form" onSubmit={create}>
     <fieldset disabled={busy}>
       <AdminFields details={entry.details} phoneRequired
-        change={(key, value) => updateEntry({ ...entry, details: { ...entry.details, [key]: value } })} />
+        change={(key, value) => updateEntry({ ...entry, details: changeFormDetail(entry.details, key, value) })} />
       <div className="ko-actions">
         <button type="submit">Створити нове замовлення</button>
         <button type="submit" value="link" formNoValidate>Створити посилання для клієнта</button>

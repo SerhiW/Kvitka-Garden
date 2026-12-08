@@ -1,3 +1,5 @@
+export const deliveryAddressLimit = 452;
+
 export const fields = [
   ['name', 'Ваш Instagram або ім’я', 'text', 100],
   ['phone', 'Телефон замовника', 'tel', 30],
@@ -14,7 +16,7 @@ export const fields = [
   ['bouquet', 'Букет або побажання', 'text', 300],
   ['method', 'Отримання', 'select', 20],
   ['addressToConfirm', 'Уточнення адреси', 'select', 3],
-  ['address', 'Адреса доставки', 'text', 300],
+  ['address', 'Адреса доставки', 'text', deliveryAddressLimit],
   ['addressExtra', 'Квартира, під’їзд, поверх', 'text', 150],
   ['mapPin', 'Посилання на мітку доставки', 'url', 600],
   ['date', 'Дата отримання', 'date', 10],
