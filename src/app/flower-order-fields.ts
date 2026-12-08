@@ -13,6 +13,7 @@ export const fields = [
   ['bouquetPhoto', 'Фото букета', 'text', 90000],
   ['bouquet', 'Букет або побажання', 'text', 300],
   ['method', 'Отримання', 'select', 20],
+  ['addressToConfirm', 'Уточнення адреси', 'select', 3],
   ['address', 'Адреса доставки', 'text', 300],
   ['addressExtra', 'Квартира, під’їзд, поверх', 'text', 150],
   ['mapPin', 'Посилання на мітку доставки', 'url', 600],
@@ -25,6 +26,7 @@ export const fields = [
 ] as const;
 
 export type Details = Partial<Record<(typeof fields)[number][0], string>>;
+export const addressConfirmation = 'Уточнити в отримувача';
 export const stages = {
   draft: 'Чернетка для клієнта', new: 'Нове', confirmed: 'Підтверджене',
   completed: 'Виконане', cancelled: 'Скасоване',

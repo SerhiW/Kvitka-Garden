@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { channels, customerTypes, fields, payments, type Details, type Order } from './flower-order-fields';
+import { addressConfirmation, channels, customerTypes, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
@@ -31,16 +31,16 @@ function kyivDate(offset: number) {
   return new Date(Date.UTC(part('year'), part('month') - 1, part('day') + offset)).toISOString().slice(0, 10);
 }
 
-const paymentPurpose
- = 'За квіти для найдорожчих';
+const paymentPurpose = 'За квіти для найдорожчих';
+const contactStorageKey = 'kvitka-order-contact';
 const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
 type ChangeDetail = (key: keyof Details, value: string) => void;
 
-function CustomerFields({ details, change, phoneRequired, allowPast }: {
-  details: Details; change: ChangeDetail; phoneRequired?: boolean; allowPast?: boolean;
+function CustomerFields({ details, change, phoneRequired, allowPast, contactOptions }: {
+  details: Details; change: ChangeDetail; phoneRequired?: boolean; allowPast?: boolean; contactOptions?: ReactNode;
 }) {
   const [showPin, setShowPin] = useState(false);
   const [showDate, setShowDate] = useState(false);
@@ -48,6 +48,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast }: {
   const [hour, minute] = (details.time || ':').split(':');
   const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
   const delivery = details.method === 'delivery';
+  const confirmAddress = details.addressToConfirm === 'yes';
   const today = kyivDate(0);
   const tomorrow = kyivDate(1);
 
@@ -62,51 +63,63 @@ function CustomerFields({ details, change, phoneRequired, allowPast }: {
         <label>Номер телефону<input type="tel" value={details.phone || ''} maxLength={30}
           autoComplete="tel" required={phoneRequired} pattern=".*[0-9].*" onChange={e => change('phone', e.target.value)} /></label>
       </div>
+      {contactOptions}
     </section>
-    <fieldset>
-      <legend>Спосіб отримання</legend>
-      <div className="ko-order-options">
-        <label><input type="radio" name="method" checked={delivery}
-          onChange={() => change('method', 'delivery')} /> Доставка</label>
-        <label><input type="radio" name="method" checked={!delivery}
-          onChange={() => change('method', 'pickup')} /> Самовивіз</label>
-      </div>
-    </fieldset>
-    {delivery ? <>
+    <section>
+      <h2>Отримання замовлення</h2>
       <fieldset>
-        <legend>Отримувач</legend>
+        <legend>Спосіб отримання</legend>
         <div className="ko-order-options">
-          <label><input type="radio" name="recipientType" checked={details.recipientType === 'self'}
-            onChange={() => change('recipientType', 'self')} /> Отримувати буду я</label>
-          <label><input type="radio" name="recipientType" checked={details.recipientType === 'other'}
-            onChange={() => change('recipientType', 'other')} /> Отримувач — інша особа</label>
+          <label><input type="radio" name="method" checked={delivery}
+            onChange={() => change('method', 'delivery')} /> Доставка</label>
+          <label><input type="radio" name="method" checked={!delivery}
+            onChange={() => change('method', 'pickup')} /> Самовивіз</label>
         </div>
-        {details.recipientType === 'other' && <div className="ko-grid">
-          <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100}
-            onChange={e => change('recipient', e.target.value)} /></label>
-          <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30}
-            onChange={e => change('recipientPhone', e.target.value)} /></label>
-        </div>}
       </fieldset>
-      <section>
-        <h2>Адреса доставки</h2>
-        <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
-          onChange={e => change('address', e.target.value)} /></label>
-        <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
-          onChange={e => change('addressExtra', e.target.value)} /></label>
-        <label className="ko-check"><input type="checkbox" checked={pin} onChange={e => {
-          setShowPin(e.target.checked);
-          if (!e.target.checked) change('mapPin', '');
-        }} /> Позначити місце доставки на карті</label>
-        {pin && <OrderMap value={details.mapPin || ''} change={url => change('mapPin', url)} />}
-      </section>
-    </> : <section>
-      <h2>Адреса самовивозу</h2>
-      <p>Львів, вул. Тракт Глинянський, 1Е.</p>
-      <iframe className="ko-inline-map" title="Карта самовивозу Kvitka Garden" loading="lazy"
-        referrerPolicy="strict-origin-when-cross-origin"
-        src="https://maps.google.com/maps?q=Львів,%20вул.%20Тракт%20Глинянський,%201Е&z=16&output=embed" />
-    </section>}
+      {delivery ? <>
+        <fieldset>
+          <legend>Отримувач</legend>
+          <div className="ko-order-options">
+            <label><input type="radio" name="recipientType" checked={details.recipientType === 'self'}
+              onChange={() => change('recipientType', 'self')} /> Отримувати буду я</label>
+            <label><input type="radio" name="recipientType" checked={details.recipientType === 'other'}
+              onChange={() => change('recipientType', 'other')} /> Отримувач — інша особа</label>
+          </div>
+          {details.recipientType === 'other' && <div className="ko-grid">
+            <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100}
+              onChange={e => change('recipient', e.target.value)} /></label>
+            <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30}
+              required={phoneRequired && confirmAddress}
+              onChange={e => change('recipientPhone', e.target.value)} /></label>
+          </div>}
+        </fieldset>
+        <fieldset>
+          <legend>Адреса доставки</legend>
+          <label className="ko-check ko-address-choice"><input type="checkbox" checked={confirmAddress}
+            onChange={e => change('addressToConfirm', e.target.checked ? 'yes' : '')} />
+            Уточніть адресу в отримувача</label>
+          {confirmAddress ? <p className="ko-form-note">
+            {details.recipientType === 'other' ? 'Зателефонуємо отримувачу за вказаним номером.' : 'Зателефонуємо вам за номером замовника.'}
+          </p> : <>
+            <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
+              onChange={e => change('address', e.target.value)} /></label>
+            <label>Квартира, під’їзд, поверх<input value={details.addressExtra || ''} maxLength={150}
+              onChange={e => change('addressExtra', e.target.value)} /></label>
+            <label className="ko-check"><input type="checkbox" checked={pin} onChange={e => {
+              setShowPin(e.target.checked);
+              if (!e.target.checked) change('mapPin', '');
+            }} /> Позначити місце доставки на карті</label>
+            {pin && <OrderMap value={details.mapPin || ''} change={url => change('mapPin', url)} />}
+          </>}
+        </fieldset>
+      </> : <fieldset>
+        <legend>Адреса самовивозу</legend>
+        <p>Львів, вул. Тракт Глинянський, 1Е.</p>
+        <iframe className="ko-inline-map" title="Карта самовивозу Kvitka Garden" loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          src="https://maps.google.com/maps?q=Львів,%20вул.%20Тракт%20Глинянський,%201Е&z=16&output=embed" />
+      </fieldset>}
+    </section>
     <section>
       <h2>Дата й час</h2>
       <div className="ko-actions ko-date-options" role="group" aria-label="Швидкий вибір дати">
@@ -167,18 +180,37 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [hasDraftPreferences, setHasDraftPreferences] = useState(false);
+  const [rememberContact, setRememberContact] = useState(true);
+  const [hasStoredContact, setHasStoredContact] = useState(false);
 
+  // Initialize from the browser URL and saved contact after hydration.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const share = window.location.hash.slice(1);
     const params = new URLSearchParams(window.location.search);
     const nickname = params.get('ig')?.trim().replace(/^@/, '');
     const instagram = nickname && /^[a-zA-Z0-9._]{1,30}$/.test(nickname) ? '@' + nickname : '';
+    let contact: Pick<Details, 'name' | 'phone'> = {};
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(contactStorageKey) ?? 'null');
+      if (stored?.remember === false) setRememberContact(false);
+      if (stored?.remember === true && typeof stored.phone === 'string' && stored.phone) {
+        contact = {
+          name: typeof stored.name === 'string' ? stored.name.slice(0, 100) : '',
+          phone: stored.phone.slice(0, 30),
+        };
+        setHasStoredContact(true);
+      }
+    } catch {
+      // The order form remains usable when browser storage is unavailable.
+    }
     setChannel(params.get('source') === 'instagram' || instagram ? 'instagram' : 'website');
     setRequestId(crypto.randomUUID());
     setToken(share);
     if (!share) {
       const bouquet = params.get('bouquet')?.trim().slice(0, 300);
-      setDetails({ ...customerDefaults, name: instagram, bouquet });
+      const matchingContact = !instagram || instagram.toLowerCase() === contact.name?.toLowerCase() ? contact : {};
+      setDetails({ ...customerDefaults, ...matchingContact, name: instagram || matchingContact.name, bouquet });
       setBusy(false);
       return;
     }
@@ -194,9 +226,21 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
       setError(message(reason));
     }).finally(() => setBusy(false));
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   function change(key: keyof Details, value: string) {
     setDetails(previous => ({ ...previous, [key]: value }));
+  }
+
+  function forgetContact(clearFields = false) {
+    setRememberContact(false);
+    setHasStoredContact(false);
+    try {
+      window.localStorage.setItem(contactStorageKey, JSON.stringify({ remember: false }));
+    } catch {
+      // Storage can be disabled by the browser.
+    }
+    if (clearFields && !token) setDetails(previous => ({ ...previous, name: '', phone: '' }));
   }
 
   async function copy(value: string, label: string) {
@@ -220,7 +264,21 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
       const submitted = { ...details };
       delete submitted.orderTotal;
       delete submitted.bouquetPhoto;
+      if (details.addressToConfirm === 'yes') {
+        delete submitted.address;
+        delete submitted.addressExtra;
+        delete submitted.mapPin;
+      }
       await api({ action: 'submit', details: submitted, token, id: requestId, channel });
+      if (rememberContact) {
+        try {
+          window.localStorage.setItem(contactStorageKey, JSON.stringify({
+            remember: true, name: details.name?.trim() ?? '', phone: details.phone?.trim() ?? '',
+          }));
+        } catch {
+          // Saving contact details is optional and never blocks an order.
+        }
+      }
       setSaved(true);
     } catch (reason) {
       setError(message(reason));
@@ -230,9 +288,9 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   return <main className="ko ko-client">
     <header className="ko-order-brand">
       <a href="https://www.kvitka.lviv.ua/">Kvitka.garden</a>
+      <h1>Оформлення замовлення</h1>
+      <p>Ти на правильному шляху.</p>
     </header>
-    <h1>Оформлення замовлення</h1>
-    <p>Ти на правильному шляху.</p>
     {saved ? <div className="ko-panel" role="status">
       <h2>Ти молодець! Робиш гарні речі. 🌷</h2>
       <p>Замовлення отримали.</p>
@@ -262,11 +320,22 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             <label>Побажання<textarea rows={2} maxLength={500} value={details.wishes || ''}
               placeholder="Колір, нагода або улюблені квіти" onChange={e => change('wishes', e.target.value)} /></label>
           </section>}
-          <CustomerFields details={details} change={change} phoneRequired />
+          <CustomerFields details={details} change={change} phoneRequired contactOptions={
+            <div className="ko-contact-options">
+              <label className="ko-check"><input type="checkbox" checked={rememberContact} onChange={e => {
+                if (e.target.checked) setRememberContact(true);
+                else forgetContact();
+              }} /> Запам’ятати мої дані на цьому пристрої</label>
+              {hasStoredContact && <button type="button" className="ko-text-button"
+                onClick={() => forgetContact(true)}>Очистити збережені дані</button>}
+            </div>
+          } />
+          <OrderCardFields details={details} change={change} />
           <section>
             <h2>Реквізити для оплати</h2>
-            {bankAccount ? <div className="ko-actions">
-              <p>IBAN <strong>{bankAccount}</strong></p>
+            {bankAccount ? <div className="ko-bank">
+              <div><strong>ФОП Бабій Сергій Петрович</strong>
+                <p>IBAN <span>{bankAccount}</span></p></div>
               <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
             </div> : <p>Реквізити надішлемо після підтвердження замовлення.</p>}
             {copyStatus && <p role="status">{copyStatus}</p>}
@@ -292,9 +361,10 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               </div>
             </div>
           </section>
-          <OrderCardFields details={details} change={change} />
-          <p>Використовуємо надані дані для оформлення та виконання замовлення.</p>
-          <button className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
+          <div className="ko-order-submit">
+            <button className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
+            <p>Використовуємо надані дані для оформлення та виконання замовлення.</p>
+          </div>
         </fieldset>
       </form>}
     {error && <p className="ko-error" role="alert">{error}</p>}
@@ -341,17 +411,21 @@ function OrderDetailRows({ order, change, classify, editing }: {
     method: { delivery: 'Доставка', pickup: 'Самовивіз' },
     recipientType: { self: 'Замовник', other: 'Інший отримувач' },
     cardChoice: { yes: 'Так', no: 'Ні' },
+    addressToConfirm: { yes: addressConfirmation },
   };
-  const deliveryKeys = ['recipientType', 'recipient', 'recipientPhone', 'address', 'addressExtra', 'mapPin', 'deliveryFee'];
+  const addressKeys = ['address', 'addressExtra', 'mapPin'];
+  const deliveryKeys = ['recipientType', 'recipient', 'recipientPhone', 'addressToConfirm', ...addressKeys, 'deliveryFee'];
   const customerKeys: (keyof Details)[] = [
     'name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
-    'address', 'addressExtra', 'mapPin', 'date', 'time', 'cardChoice', 'card', 'comment',
+    'addressToConfirm', 'address', 'addressExtra', 'mapPin', 'date', 'time', 'cardChoice', 'card', 'comment',
   ];
   return <dl className="ko-summary ko-detail-rows">
     {fields.filter(([key]) => (customerKeys.includes(key) ||
       (['budgetMin', 'budgetMax', 'wishes'].includes(key) &&
         Boolean(details.budgetMin || details.budgetMax || details.wishes))) &&
       (details.method === 'delivery' || !deliveryKeys.includes(key)) &&
+      (key !== 'addressToConfirm' || editing || details.addressToConfirm === 'yes') &&
+      (details.addressToConfirm !== 'yes' || !addressKeys.includes(key)) &&
       (details.recipientType !== 'self' || !['recipient', 'recipientPhone'].includes(key)) &&
       (details.cardChoice !== 'no' || key !== 'card')).map(([key, label, type, limit]) => {
       const value = details[key] ?? '';

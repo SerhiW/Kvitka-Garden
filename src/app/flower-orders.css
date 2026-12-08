@@ -51,9 +51,33 @@
 .ko-calendar button[aria-pressed="true"] { background: #415425; color: white; }
 .ko-calendar small { display: block; color: inherit; font-weight: 700; }
 
-.ko-client { max-width: 46rem; }
-.ko-order-brand { margin-bottom: 1.5rem; }
-.ko-order-brand a { font-weight: 700; font-size: 1.25rem; text-decoration: none; }
+body:has(.ko-client) { background: #f7f5ef; }
+.ko-client {
+  --order-ink: #292e22;
+  --order-muted: #626658;
+  --order-accent: #37472f;
+  --order-line: #dedfd3;
+  --order-radius: 1rem;
+  max-width: 45rem;
+  color: var(--order-ink);
+  padding: clamp(2rem, 6vw, 4rem) clamp(.85rem, 4vw, 1.5rem) 3rem;
+}
+.ko-order-brand { margin-bottom: clamp(1.5rem, 5vw, 2.75rem); text-align: center; }
+.ko-order-brand a {
+  color: var(--order-accent);
+  font-size: .87rem;
+  font-weight: 650;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.ko-order-brand h1 {
+  margin: .75rem 0 .4rem;
+  font: 400 clamp(2.05rem, 6vw, 3.3rem)/1.06 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.ko-order-brand p { color: var(--order-muted); }
 .ko-order-form section, .ko-order-form fieldset fieldset { margin: 0 0 1.25rem; }
 .ko-order-form legend { margin-bottom: .6rem; font-size: 1.15rem; font-weight: 600; }
 .ko-order-options { display: flex; gap: .6rem; flex-wrap: wrap; }
@@ -79,6 +103,103 @@
 .ko-payment-notes h3 { margin: 0 0 .25rem; font-weight: 700; }
 .ko-payment-notes p, .ko-payment-notes ul { margin: 0; }
 .ko-payment-notes li + li { margin-top: .25rem; }
+
+.ko-client .ko-order-form { padding: 0; border: 0; background: transparent; }
+.ko-client .ko-order-form > fieldset { display: grid; gap: .85rem; min-width: 0; }
+.ko-client .ko-order-form section {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(1rem, 4vw, 1.7rem);
+  border: 1px solid var(--order-line);
+  border-radius: var(--order-radius);
+  background: #fffefa;
+  box-shadow: 0 2px 6px #292e2208;
+}
+.ko-client section > :last-child,
+.ko-client .ko-order-form section > fieldset:last-child { margin-bottom: 0; }
+.ko-client h2 { margin: 0 0 1rem; font: 400 1.6rem/1.15 Georgia, 'Times New Roman', serif; }
+.ko-client .ko-order-form legend { margin-bottom: .45rem; font-size: .93rem; }
+.ko-client .ko-order-form label { font-size: .88rem; font-weight: 550; }
+.ko-client .ko-order-form :is(input:not([type=checkbox], [type=radio]), select, textarea) {
+  min-width: 0;
+  min-height: 2.85rem;
+  border-color: var(--order-line);
+  border-radius: .65rem;
+  background: #fff;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.ko-client input { accent-color: var(--order-accent); }
+.ko-client .ko-check input, .ko-client .ko-order-options input { flex: 0 0 1rem; }
+.ko-client :focus-visible { outline: 2px solid #56694b; outline-offset: 2px; }
+.ko-client .ko-order-options { gap: .5rem; }
+.ko-client .ko-order-options label { min-height: 2.75rem; margin-bottom: 0; }
+.ko-client .ko-order-options label:has(:checked) { background: #edf1e8; border-color: #aeb9a5; }
+.ko-client .ko-order-options + .ko-grid { margin-top: .8rem; }
+.ko-client .ko-order-options + .ko-grid label { margin-bottom: 0; }
+.ko-client .ko-address-choice {
+  width: fit-content;
+  min-height: 2.5rem;
+  margin-bottom: .65rem;
+  padding: .4rem .65rem;
+  border-radius: .5rem;
+  background: #f2f3ec;
+}
+.ko-client .ko-contact-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1rem;
+  padding-top: .25rem;
+  color: var(--order-muted);
+}
+.ko-client .ko-contact-options .ko-check { min-height: 2.5rem; margin: 0; }
+.ko-client .ko-text-button {
+  background: none;
+  color: var(--order-accent);
+  padding: 0;
+  font-size: .85rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.ko-client .ko-date-options { margin-top: 0; }
+.ko-client .ko-date-options button[aria-pressed="false"] { background: #f0f1ea; }
+.ko-client .ko-date-options button[aria-pressed="true"],
+.ko-client .ko-send-order { background: var(--order-accent); }
+.ko-client .ko-form-note,
+.ko-client .ko-order-date + p,
+.ko-client .ko-order-submit p { color: var(--order-muted); font-size: .875rem; }
+.ko-client .ko-bank {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: .85rem;
+  border-radius: .65rem;
+  background: #f0f2ea;
+}
+.ko-client .ko-bank > div { min-width: 0; }
+.ko-client .ko-bank p { margin-top: .3rem; color: var(--order-muted); font-size: .875rem; }
+.ko-client .ko-bank span { margin-left: .2rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ko-client .ko-bank button {
+  border: 1px solid #b9c3b4;
+  background: #fffefa;
+  color: var(--order-accent);
+  font-size: .85rem;
+}
+.ko-client .ko-payment-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.ko-client .ko-payment-notes > div { font-size: .875rem; line-height: 1.5; }
+.ko-client .ko-payment-notes p, .ko-client .ko-payment-notes ul { color: var(--order-muted); }
+.ko-client .ko-order-submit { margin-top: .25rem; text-align: center; }
+.ko-client .ko-send-order { min-height: 3.2rem; border-radius: .75rem; font-weight: 650; }
+.ko-client .ko-order-submit p { margin-top: .75rem; }
+.ko-client .ko-error { margin-top: .65rem; }
+
+@media (max-width: 33rem) {
+  .ko-client .ko-payment-notes { grid-template-columns: 1fr; }
+  .ko-client .ko-order-options label { flex: 1 1 auto; }
+}
 
 .ko-inline-map {
   display: block;
