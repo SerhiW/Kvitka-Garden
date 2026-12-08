@@ -98,8 +98,8 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
           <label className="ko-check ko-address-choice"><input type="checkbox" checked={confirmAddress}
             onChange={e => change('addressToConfirm', e.target.checked ? 'yes' : '')} />
             Уточніть адресу в отримувача</label>
-          {confirmAddress ? <p className="ko-form-note">
-            {details.recipientType === 'other' ? 'Зателефонуємо отримувачу за вказаним номером.' : 'Зателефонуємо вам за номером замовника.'}
+          {confirmAddress ? details.recipientType === 'other' && <p className="ko-form-note">
+            Зателефонуємо отримувачу за вказаним номером.
           </p> : <>
             <label>Населений пункт, вулиця, будинок<input value={details.address || ''} maxLength={300}
               onChange={e => change('address', e.target.value)} /></label>
@@ -232,7 +232,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     setDetails(previous => ({ ...previous, [key]: value }));
   }
 
-  function forgetContact(clearFields = false) {
+  function forgetContact() {
     setRememberContact(false);
     setHasStoredContact(false);
     try {
@@ -240,7 +240,16 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     } catch {
       // Storage can be disabled by the browser.
     }
-    if (clearFields && !token) setDetails(previous => ({ ...previous, name: '', phone: '' }));
+    if (!token) setDetails(previous => ({ ...previous, name: '', phone: '' }));
+  }
+
+  function enableContactStorage() {
+    setRememberContact(true);
+    try {
+      window.localStorage.removeItem(contactStorageKey);
+    } catch {
+      // Storage can be disabled by the browser.
+    }
   }
 
   async function copy(value: string, label: string) {
@@ -288,12 +297,19 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
   return <main className="ko ko-client">
     <header className="ko-order-brand">
       <a href="https://www.kvitka.lviv.ua/">Kvitka.garden</a>
-      <h1>Оформлення замовлення</h1>
-      <p>Ти на правильному шляху.</p>
+      {!saved && <>
+        <h1>Оформлення замовлення</h1>
+        <p>Ти на правильному шляху.</p>
+      </>}
     </header>
-    {saved ? <div className="ko-panel" role="status">
-      <h2>Ти молодець! Робиш гарні речі. 🌷</h2>
+    {saved ? <div className="ko-panel ko-order-success" role="status">
+      <h1>Ти молодець! Робиш гарні речі.</h1>
       <p>Замовлення отримали.</p>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcSet="/kvitka-thank-you.webp" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/kvitka-thank-you-wink.webp" alt="Дякуємо за замовлення! Kvitka Garden" width={560} height={719} />
+      </picture>
     </div> :
       <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
@@ -321,14 +337,11 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               placeholder="Колір, нагода або улюблені квіти" onChange={e => change('wishes', e.target.value)} /></label>
           </section>}
           <CustomerFields details={details} change={change} phoneRequired contactOptions={
-            <div className="ko-contact-options">
-              <label className="ko-check"><input type="checkbox" checked={rememberContact} onChange={e => {
-                if (e.target.checked) setRememberContact(true);
-                else forgetContact();
-              }} /> Запам’ятати мої дані на цьому пристрої</label>
-              {hasStoredContact && <button type="button" className="ko-text-button"
-                onClick={() => forgetContact(true)}>Очистити збережені дані</button>}
-            </div>
+            hasStoredContact ? <button type="button" className="ko-text-button" onClick={forgetContact}>
+              Очистити збережені дані
+            </button> : !rememberContact && <button type="button" className="ko-text-button" onClick={enableContactStorage}>
+              Увімкнути автозаповнення
+            </button>
           } />
           <OrderCardFields details={details} change={change} />
           <section>
