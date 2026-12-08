@@ -80,15 +80,18 @@ function cleanDetails(input: unknown): Details {
   }
   if (details.method !== 'pickup' && details.method !== 'delivery') delete details.method;
   if (details.recipientType !== 'self' && details.recipientType !== 'other') delete details.recipientType;
+  if (details.method !== 'delivery' || details.addressToConfirm !== 'yes') delete details.addressToConfirm;
   if (details.consent !== 'yes') delete details.consent;
   if (details.cardChoice !== 'yes' && details.cardChoice !== 'no') delete details.cardChoice;
   if (details.cardChoice === 'no') delete details.card;
   if (details.method === 'pickup') {
     delete details.deliveryFee;
+    delete details.recipientType;
+  }
+  if (details.method === 'pickup' || details.addressToConfirm === 'yes') {
     delete details.address;
     delete details.addressExtra;
     delete details.mapPin;
-    delete details.recipientType;
   }
   if (details.recipientType === 'self' || details.method === 'pickup') {
     delete details.recipient;
@@ -110,9 +113,13 @@ function cleanDetails(input: unknown): Details {
   return details;
 }
 
+function validPhone(phone?: string) {
+  return Boolean(phone && /^\+?[\d ()-]{7,30}$/.test(phone) && phone.replace(/\D/g, '').length >= 7);
+}
+
 function valid(details: Details) {
-  return Boolean(details.phone && /^\+?[\d ()-]{7,30}$/.test(details.phone) &&
-    details.phone.replace(/\D/g, '').length >= 7 && details.method);
+  return Boolean(details.method && validPhone(details.phone) &&
+    (details.addressToConfirm !== 'yes' || details.recipientType !== 'other' || validPhone(details.recipientPhone)));
 }
 
 function option<T extends Record<string, string>>(value: unknown, options: T, fallback: keyof T): keyof T {

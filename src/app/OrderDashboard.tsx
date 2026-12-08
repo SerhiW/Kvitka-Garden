@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { channels, customerTypes, payments, type Order } from './flower-order-fields';
+import { addressConfirmation, channels, customerTypes, payments, type Order } from './flower-order-fields';
 
 export const money = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' });
 export const total = (details: Order['details']) => details.orderTotal || details.deliveryFee
@@ -31,7 +31,8 @@ export function OrderSummary({ order }: { order: Order }) {
       ['Спосіб отримання', details.method === 'delivery' ? 'Доставка' : details.method === 'pickup' ? 'Самовивіз' : ''],
       ['Отримувач', details.recipientType === 'self' ? 'Замовник' : details.recipient],
       ['Телефон отримувача', details.recipientPhone && <a href={'tel:' + details.recipientPhone}>{details.recipientPhone}</a>],
-      ['Адреса', [details.address, details.addressExtra].filter(Boolean).join(', ')],
+      ['Адреса', details.addressToConfirm === 'yes' ? addressConfirmation :
+        [details.address, details.addressExtra].filter(Boolean).join(', ')],
       ['Карта', details.mapPin && <a href={details.mapPin} target="_blank" rel="noreferrer">Відкрити карту</a>],
       ['Букет', details.bouquet],
       ['Фото букета', details.bouquetPhoto &&
