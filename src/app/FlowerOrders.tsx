@@ -42,6 +42,7 @@ type ChangeDetail = (key: keyof Details, value: string) => void;
 function changeFormDetail(details: Details, key: keyof Details, value: string): Details {
   const updated = { ...details, [key]: value };
   if (key === 'address') delete updated.addressExtra;
+  if (key === 'recipientType' && value === 'self') delete updated.addressToConfirm;
   return updated;
 }
 
@@ -55,7 +56,8 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
   const [hour, minute] = (details.time || ':').split(':');
   const availableMinutes = !minute || minutes.includes(minute) ? minutes : [...minutes, minute].sort();
   const delivery = details.method === 'delivery';
-  const confirmAddress = details.addressToConfirm === 'yes';
+  const otherRecipient = details.recipientType === 'other';
+  const confirmAddress = otherRecipient && details.addressToConfirm === 'yes';
   const today = kyivDate(0);
   const tomorrow = kyivDate(1);
 
@@ -102,10 +104,10 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
         </fieldset>
         <fieldset>
           <legend>Адреса доставки</legend>
-          <label className="ko-check ko-address-choice"><input type="checkbox" checked={confirmAddress}
+          {otherRecipient && <label className="ko-check ko-address-choice"><input type="checkbox" checked={confirmAddress}
             onChange={e => change('addressToConfirm', e.target.checked ? 'yes' : '')} />
-            Уточніть адресу в отримувача</label>
-          {confirmAddress ? details.recipientType === 'other' && <p className="ko-form-note">
+            Уточніть адресу в отримувача</label>}
+          {confirmAddress ? <p className="ko-form-note">
             Зателефонуємо отримувачу за вказаним номером.
           </p> : <>
             <label>Повна адреса<textarea rows={2} autoComplete="street-address" aria-describedby={addressHint}
@@ -282,7 +284,8 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
       const submitted = { ...details };
       delete submitted.orderTotal;
       delete submitted.bouquetPhoto;
-      if (details.addressToConfirm === 'yes') {
+      if (details.recipientType !== 'other') delete submitted.addressToConfirm;
+      if (submitted.addressToConfirm === 'yes') {
         delete submitted.address;
         delete submitted.addressExtra;
         delete submitted.mapPin;
@@ -311,15 +314,14 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
         <p>Ти на правильному шляху.</p>
       </>}
     </header>
-    {saved ? <div className="ko-panel ko-order-success" role="status">
-      <h1>Ти молодець! Робиш гарні речі.</h1>
-      <p>Замовлення отримали.</p>
-      <picture>
+    {saved ? <section className="ko-order-success" role="status">
+      <h1>Замовлення отримали.</h1>
+      <picture className="ko-order-success-art">
         <source media="(prefers-reduced-motion: reduce)" srcSet="/kvitka-thank-you.webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/kvitka-thank-you-wink.webp" alt="Дякуємо за замовлення! Kvitka Garden" width={560} height={719} />
       </picture>
-    </div> :
+    </section> :
       <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
           {details.bouquet && <section>

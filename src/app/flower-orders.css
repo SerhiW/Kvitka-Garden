@@ -186,25 +186,30 @@ body:has(.ko-client) { background: #f7f5ef; }
 .ko-client .ko-send-order { min-height: 3.2rem; border-radius: .75rem; font-weight: 650; }
 .ko-client .ko-order-submit p { margin-top: .75rem; }
 .ko-client .ko-error { margin-top: .65rem; }
-.ko-client .ko-order-success {
-  padding: clamp(1.4rem, 5vw, 2.75rem);
-  border-color: var(--order-line);
-  border-radius: var(--order-radius);
-  background: #fffefa;
+.ko-order-success {
+  margin: 0 auto;
+  padding: clamp(.5rem, 3vw, 1.5rem) 0 0;
   text-align: center;
 }
-.ko-order-success h1 {
-  margin: 0 0 .5rem;
+.ko-client .ko-order-success h1 {
+  margin: 0;
   color: var(--order-accent);
-  font: 400 clamp(1.9rem, 5vw, 2.7rem)/1.12 Georgia, 'Times New Roman', serif;
+  font: 400 clamp(2.1rem, 6vw, 3.15rem)/1.08 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.035em;
   text-wrap: balance;
 }
-.ko-order-success p { color: var(--order-muted); }
-.ko-order-success img {
+.ko-order-success-art {
   display: block;
-  width: min(100%, 16rem);
+  width: min(100%, 23rem);
+  margin: .7rem auto 0;
+  padding: 1rem clamp(.75rem, 5vw, 3.5rem);
+  background: radial-gradient(ellipse 48% 47% at 50% 52%, #e9eadb 0%, transparent 100%);
+}
+.ko-order-success-art img {
+  display: block;
+  width: min(100%, 15rem);
   height: auto;
-  margin: 1.15rem auto 0;
+  margin: 0 auto;
 }
 
 @media (max-width: 33rem) {
