@@ -15,6 +15,13 @@ export const metadata: Metadata = {
     siteName: 'Kvitka Garden',
     locale: 'uk_UA',
     type: 'website',
+    images: [{
+      url: 'https://orders.kvitka.lviv.ua/order/opengraph-image.jpg',
+      width: 1200,
+      height: 630,
+      type: 'image/jpeg',
+      alt: 'Рожеві й персикові троянди на оливковому тлі. Замовити квіти в Kvitka Garden.',
+    }],
   },
   twitter: { card: 'summary_large_image', title, description },
   robots: { index: false, follow: false },
