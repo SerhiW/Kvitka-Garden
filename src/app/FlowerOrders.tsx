@@ -316,6 +316,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     </header>
     {saved ? <section className="ko-order-success" role="status">
       <h1>Замовлення отримали.</h1>
+      <p className="mt-3 text-[var(--order-muted)]">Ти сьогодні молодець. Усе вийшло!</p>
       <picture className="ko-order-success-art">
         <source media="(prefers-reduced-motion: reduce)" srcSet="/kvitka-thank-you.webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
