@@ -1,6 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from '../../flower-order-fields';
+import { firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
+
+const useFirestore = process.env.KVITKA_ORDER_STORAGE === 'firestore';
 
 const cookieName = '__Host-kvitka-admin';
 const ttl = 8 * 60 * 60;
@@ -140,11 +143,18 @@ async function dailyStats() {
 }
 
 export async function GET(request: Request) {
+  return withFirestoreIdentity(request, () => getOrders(request));
+}
+
+async function getOrders(request: Request) {
   try {
     if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
+    if (new URL(request.url).searchParams.get('stats') === '1') {
+      return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()) });
+    }
     const [orders, stats] = await Promise.all([
-      activeOrders(),
-      dailyStats(),
+      useFirestore ? firestoreOrders() : activeOrders(),
+      useFirestore ? [] : dailyStats(),
     ]);
     return json({ orders, stats });
   } catch {
@@ -153,6 +163,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  return withFirestoreIdentity(request, () => updateOrders(request));
+}
+
+async function updateOrders(request: Request) {
   if (request.headers.get('x-kvitka-request') !== '1') return badRequest();
   try {
     const raw = await request.text();
@@ -163,9 +177,9 @@ export async function POST(request: Request) {
     const { action, token, id, revision } = body;
     if (action === 'prefill') {
       if (typeof token !== 'string' || !uuid.test(token)) return badRequest();
-      const [order] = await database<Pick<Order, 'details'>[]>(
+      const order = useFirestore ? await firestoreDraft(token) : (await database<Pick<Order, 'details'>[]>(
         'flower_orders?select=details&stage=eq.draft&archived=eq.false&share_token=eq.' + token,
-      );
+      ))[0];
       if (order) {
         const details = { ...order.details };
         delete details.internalNote;
@@ -202,23 +216,23 @@ export async function POST(request: Request) {
       delete details.bouquetPhoto;
       if (token) {
         const draftQuery = 'flower_orders?stage=eq.draft&archived=eq.false&share_token=eq.' + token;
-        const [draft] = await database<Pick<Order, 'details' | 'revision'>[]>(draftQuery + '&select=details,revision');
+        const draft = useFirestore ? await firestoreDraft(token) : (await database<Pick<Order, 'details' | 'revision'>[]>(draftQuery + '&select=details,revision'))[0];
         if (!draft) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
         const { orderTotal, bouquetPhoto, deliveryFee, internalNote } = draft.details;
         if (internalNote) details.internalNote = internalNote;
         if (deliveryFee && details.method === 'delivery') details.deliveryFee = deliveryFee;
         if (orderTotal) details.orderTotal = orderTotal;
         if (bouquetPhoto) details.bouquetPhoto = bouquetPhoto;
-        const updated = await database<Order[]>(
-          draftQuery + '&revision=eq.' + draft.revision,
-          'PATCH', { details, stage: 'new', share_token: null, seen: false },
-        );
-        if (!updated.length) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
+        const update = { details, stage: 'new', share_token: null, seen: false } as const;
+        const updated = useFirestore && 'id' in draft && typeof draft.id === 'string'
+          ? await firestoreUpdate(draft.id, draft.revision, order => order.stage === 'draft' && order.share_token === token, update)
+          : (await database<Order[]>(draftQuery + '&revision=eq.' + draft.revision, 'PATCH', update))[0];
+        if (!updated) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
       } else {
         if (typeof id !== 'string' || !uuid.test(id)) return badRequest();
-        await database('flower_orders?on_conflict=id', 'POST', {
-          id, details, channel: body.channel === 'instagram' ? 'instagram' : 'website',
-        }).catch(async error => {
+        const input = { id, details, channel: body.channel === 'instagram' ? 'instagram' : 'website' } as const;
+        if (useFirestore) await firestoreCreate(input);
+        else await database('flower_orders?on_conflict=id', 'POST', input).catch(error => {
           if (!(error instanceof Error) || error.message !== 'Storage status 409') throw error;
         });
       }
@@ -227,7 +241,8 @@ export async function POST(request: Request) {
     if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
     if (action === 'clearHistory') {
       if (![0, 30, 90, 180, 365].includes(body.days)) return badRequest();
-      return json({ removed: await database<number>('rpc/clear_flower_order_history', 'POST', { retention_days: body.days }) });
+      return json({ removed: useFirestore ? await firestoreClearHistory(body.days) :
+        await database<number>('rpc/clear_flower_order_history', 'POST', { retention_days: body.days }) });
     }
     const payment = option(body.payment, payments, 'unpaid');
     const advance = payment === 'partial' ? Number(body.advance) : null;
@@ -237,23 +252,29 @@ export async function POST(request: Request) {
     if (action === 'create') {
       const draft = body.draft === true;
       if (!draft && !valid(details)) return badRequest();
-      const [order] = await database<Order[]>('flower_orders', 'POST', {
+      const input: Partial<Order> & Pick<Order, 'details'> = {
         details, stage: draft ? 'draft' : 'new', share_token: draft ? randomUUID() : null,
         channel: option(body.channel, channels, 'unknown'),
         customer_type: option(body.customer_type, customerTypes, 'unknown'), seen: true, payment, advance,
-      });
+      };
+      const order = useFirestore ? await firestoreCreate({ ...input, id: randomUUID() }) :
+        (await database<Order[]>('flower_orders', 'POST', input))[0];
       return json({ order });
     }
     if (typeof id !== 'string' || !uuid.test(id) || !Number.isSafeInteger(revision) || revision < 0) return badRequest();
     let target = 'flower_orders?archived=eq.false&id=eq.' + id + '&revision=eq.' + revision;
     if (action === 'delete') {
-      const removed = await database<Order[]>(target, 'DELETE');
-      return removed?.length ? json({ success: true }) : json({ error: 'Замовлення вже змінилося. Оновіть список.' }, 409);
+      const removed = useFirestore ? await firestoreUpdate(id, revision, () => true) : (await database<Order[]>(target, 'DELETE'))[0];
+      return removed ? json({ success: true }) : json({ error: 'Замовлення вже змінилося. Оновіть список.' }, 409);
     }
-    let update;
+    let update: Partial<Order>;
+    let allowed: (order: Order) => boolean = () => true;
     if (action === 'update') {
       const stage = option(body.stage, stages, 'new');
-      if (stage === 'draft') target += '&stage=eq.draft';
+      if (stage === 'draft') {
+        target += '&stage=eq.draft';
+        allowed = order => order.stage === 'draft';
+      }
       if (stage !== 'draft' && stage !== 'cancelled' && !valid(details)) return badRequest();
       update = {
         details, stage, payment, advance, seen: body.seen === true,
@@ -267,12 +288,14 @@ export async function POST(request: Request) {
     } else if (action === 'markSeen' || action === 'complete' || action === 'cancel') {
       target += '&stage=in.(new,confirmed,completed,cancelled)';
       if (action === 'complete') target += '&stage=neq.cancelled';
+      allowed = order => order.stage !== 'draft' && (action !== 'complete' || order.stage !== 'cancelled');
       update = action === 'markSeen' ? { seen: body.seen === true } :
         { stage: action === 'complete' ? 'completed' : 'cancelled', share_token: null };
     } else {
       return badRequest();
     }
-    const [order] = await database<Order[]>(target, 'PATCH', update);
+    const order = useFirestore ? await firestoreUpdate(id, revision, allowed, update) :
+      (await database<Order[]>(target, 'PATCH', update))[0];
     if (!order) return json({ error: 'Замовлення вже змінилося. Оновіть список і повторіть дію.' }, 409);
     return json({ order });
   } catch {
