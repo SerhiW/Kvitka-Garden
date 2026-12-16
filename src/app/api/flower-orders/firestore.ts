@@ -1,0 +1,233 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import type { Order } from '../../flower-order-fields';
+import type { Daily } from '../../OrderDashboard';
+
+type Value = { nullValue: null } | { stringValue: string } | { booleanValue: boolean } |
+  { integerValue: string } | { doubleValue: number } | { mapValue: { fields: Fields } };
+type Fields = Record<string, Value>;
+type Document = { name: string; fields?: Fields; updateTime: string };
+type Condition = { exists: boolean } | { updateTime: string };
+type Write = {
+  update?: { name: string; fields: Fields };
+  updateMask?: { fieldPaths: string[] };
+  updateTransforms?: { fieldPath: string; increment: Value }[];
+  delete?: string;
+  currentDocument?: Condition;
+};
+type NewOrder = Partial<Order> & Pick<Order, 'id' | 'details'>;
+type Metric = Omit<Daily, 'sales'> & { sales_cents: number };
+
+const orders = 'flowerOrders';
+const metrics = 'flowerOrderMetrics';
+const sequence = 'flowerOrderSettings/sequence';
+const datastoreScope = 'https://www.googleapis.com/auth/datastore';
+const kyiv = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' });
+const requestIdentity = new AsyncLocalStorage<string>();
+let cachedToken: { identityHash: string; value: string; expiresAt: number } | undefined;
+
+export function withFirestoreIdentity<T>(request: Request, run: () => T): T {
+  return requestIdentity.run(request.headers.get('x-vercel-oidc-token') ?? '', run);
+}
+
+function value(data: unknown): Value {
+  if (data === null) return { nullValue: null };
+  if (typeof data === 'string') return { stringValue: data };
+  if (typeof data === 'boolean') return { booleanValue: data };
+  if (typeof data === 'number') return Number.isSafeInteger(data) ? { integerValue: String(data) } : { doubleValue: data };
+  if (typeof data === 'object' && data) return { mapValue: { fields: encode(data) } };
+  throw new Error('Unsupported Firestore value');
+}
+
+function encode(data: object): Fields {
+  return Object.fromEntries(Object.entries(data).filter(([, item]) => item !== undefined).map(([key, item]) => [key, value(item)]));
+}
+
+function decode(fields: Fields = {}): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(fields).map(([key, item]) => {
+    if ('mapValue' in item) return [key, decode(item.mapValue.fields)];
+    if ('integerValue' in item) return [key, Number(item.integerValue)];
+    return [key, Object.values(item)[0]];
+  }));
+}
+
+function root() {
+  const project = process.env.KVITKA_FIREBASE_PROJECT_ID;
+  if (!project || !/^[a-z][a-z0-9-]+$/.test(project)) throw new Error('Firestore project missing');
+  return 'projects/' + project + '/databases/(default)/documents';
+}
+
+async function accessToken() {
+  const identity = requestIdentity.getStore() || process.env.VERCEL_OIDC_TOKEN;
+  const provider = process.env.KVITKA_FIREBASE_IDENTITY_PROVIDER;
+  const email = process.env.KVITKA_FIREBASE_CLIENT_EMAIL;
+  if (!identity || !provider || !email) throw new Error('Firestore federation configuration missing');
+  const identityHash = createHash('sha256').update(identity).digest('hex');
+  if (cachedToken?.identityHash === identityHash && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
+  const response = await fetch('https://sts.googleapis.com/v1/token', {
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    body: new URLSearchParams({
+      audience: provider,
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      requested_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      subject_token: identity,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+      scope: 'https://www.googleapis.com/auth/cloud-platform',
+    }),
+  });
+  if (!response.ok) throw new Error('Firestore federation exchange failed');
+  const { access_token } = await response.json() as { access_token: string };
+  const credentials = await fetch('https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + encodeURIComponent(email) + ':generateAccessToken', {
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    headers: { Authorization: 'Bearer ' + access_token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: [datastoreScope], lifetime: '600s' }),
+  });
+  if (!credentials.ok) throw new Error('Firestore service account authorization failed');
+  const token = await credentials.json() as { accessToken: string; expireTime: string };
+  cachedToken = { identityHash, value: token.accessToken, expiresAt: Date.parse(token.expireTime) };
+  return cachedToken.value;
+}
+
+async function request(path: string, body?: object) {
+  return fetch('https://firestore.googleapis.com/v1/' + root() + path, {
+    method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' },
+    cache: 'no-store', signal: AbortSignal.timeout(8000),
+  });
+}
+
+async function get(path: string): Promise<Document | undefined> {
+  const response = await request('/' + path);
+  if (response.status === 404) return;
+  if (!response.ok) throw new Error('Firestore read failed');
+  return response.json();
+}
+
+async function query(collectionId: string, field?: string, match?: string): Promise<Document[]> {
+  const response = await request(':runQuery', { structuredQuery: {
+    from: [{ collectionId }],
+    ...(field && match ? {
+      where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: value(match) } }, limit: 1,
+    } : {}),
+  } });
+  if (!response.ok) throw new Error('Firestore query failed');
+  const rows = await response.json() as { document?: Document }[];
+  return rows.flatMap(row => row.document ? [row.document] : []);
+}
+
+async function commit(writes: Write[]) {
+  const response = await request(':commit', { writes });
+  if (response.ok) return true;
+  const error = await response.json().catch(() => ({}));
+  if (['ABORTED', 'FAILED_PRECONDITION', 'ALREADY_EXISTS', 'NOT_FOUND'].includes(error.error?.status)) return false;
+  throw new Error('Firestore write failed');
+}
+
+const asOrder = (doc: Document) => decode(doc.fields) as Order;
+const updateTime = (doc: Document): Condition => ({ updateTime: doc.updateTime });
+const documentName = (path: string) => root() + '/' + path;
+
+function metric(order?: Order): Metric | undefined {
+  if (!order || order.stage === 'draft' || !order.created_at) return;
+  const { details, stage, channel, customer_type } = order;
+  const priced = stage === 'completed' && Boolean(details.orderTotal) ? 1 : 0;
+  return {
+    day: details.date || kyiv.format(new Date(order.created_at)),
+    hour: details.time?.slice(0, 2) ?? '', stage, channel, customer_type,
+    method: details.method ?? '', orders: 1, priced,
+    sales_cents: priced ? Math.round(Number(details.orderTotal) * 100) + Math.round(Number(details.deliveryFee ?? 0) * 100) : 0,
+  };
+}
+
+function metricWrites(before?: Order, after?: Order): Write[] {
+  const changes = new Map<string, Metric>();
+  for (const [order, sign] of [[before, -1], [after, 1]] as const) {
+    const row = metric(order);
+    if (!row) continue;
+    const { orders, priced, sales_cents, ...dimensions } = row;
+    const id = createHash('sha256').update(JSON.stringify(dimensions)).digest('hex');
+    const prior = changes.get(id);
+    changes.set(id, { ...dimensions, orders: (prior?.orders ?? 0) + sign * orders,
+      priced: (prior?.priced ?? 0) + sign * priced, sales_cents: (prior?.sales_cents ?? 0) + sign * sales_cents });
+  }
+  return [...changes].flatMap(([id, { orders, priced, sales_cents, ...dimensions }]) => {
+    if (!orders && !priced && !sales_cents) return [];
+    return [{
+      update: { name: documentName(metrics + '/' + id), fields: encode(dimensions) },
+      updateMask: { fieldPaths: Object.keys(dimensions) },
+      updateTransforms: Object.entries({ orders, priced, sales_cents }).map(([fieldPath, amount]) => ({
+        fieldPath, increment: value(amount),
+      })),
+    }];
+  });
+}
+
+export async function firestoreOrders() {
+  return (await query(orders)).map(asOrder).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+}
+
+export async function firestoreStats(): Promise<Daily[]> {
+  return (await query(metrics)).map(doc => {
+    const { sales_cents, ...row } = decode(doc.fields) as Metric;
+    return { ...row, sales: sales_cents / 100 };
+  }).filter(row => row.orders > 0);
+}
+
+export async function firestoreDraft(token: string) {
+  const [doc] = await query(orders, 'share_token', token);
+  const order = doc && asOrder(doc);
+  return order?.stage === 'draft' ? order : undefined;
+}
+
+export async function firestoreCreate(input: NewOrder) {
+  const name = documentName(orders + '/' + input.id);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const existing = await get(orders + '/' + input.id);
+    if (existing) return asOrder(existing);
+    const counter = await get(sequence);
+    const orderNumber = Number(decode(counter?.fields).last ?? 0) + 1;
+    const order: Order = {
+      revision: 0, created_at: new Date().toISOString(), order_number: orderNumber,
+      stage: 'new', payment: 'unpaid', advance: null, seen: false, share_token: null,
+      channel: 'unknown', customer_type: 'unknown', ...input,
+    };
+    const committed = await commit([
+      { update: { name, fields: encode(order) }, currentDocument: { exists: false } },
+      { update: { name: documentName(sequence), fields: encode({ last: orderNumber }) },
+        currentDocument: counter ? updateTime(counter) : { exists: false } },
+      ...metricWrites(undefined, order),
+    ]);
+    if (committed) return order;
+  }
+  throw new Error('Order number contention');
+}
+
+export async function firestoreUpdate(
+  id: string, revision: number, allowed: (order: Order) => boolean, patch?: Partial<Order>,
+) {
+  const doc = await get(orders + '/' + id);
+  if (!doc) return;
+  const before = asOrder(doc);
+  if (before.revision !== revision || !allowed(before)) return;
+  const after = patch && { ...before, ...patch, revision: revision + 1 };
+  const write = after ? { update: { name: doc.name, fields: encode(after) } } : { delete: doc.name };
+  if (await commit([{ ...write, currentDocument: updateTime(doc) }, ...metricWrites(before, after)])) return after ?? before;
+}
+
+export async function firestoreClearHistory(days: number) {
+  const today = new Date(kyiv.format(new Date()) + 'T00:00:00Z');
+  today.setUTCDate(today.getUTCDate() - days);
+  const cutoff = today.toISOString().slice(0, 10);
+  const candidates = (await query(orders)).filter(doc => {
+    const order = asOrder(doc);
+    const row = metric(order);
+    return row && ['completed', 'cancelled'].includes(row.stage) && row.day < cutoff;
+  });
+  let removed = 0;
+  for (let offset = 0; offset < candidates.length; offset += 100) {
+    const writes = candidates.slice(offset, offset + 100).map(doc => ({ delete: doc.name, currentDocument: updateTime(doc) }));
+    if (await commit(writes)) removed += writes.length;
+    else for (const write of writes) if (await commit([write])) removed++;
+  }
+  return removed;
+}
