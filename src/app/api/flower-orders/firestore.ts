@@ -1,3 +1,4 @@
+// This server-only adapter exchanges Vercel workload identity for short-lived Firestore access.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import type { Order } from '../../flower-order-fields';
