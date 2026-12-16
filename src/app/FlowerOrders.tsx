@@ -9,8 +9,8 @@ import './flower-orders.css';
 
 const endpoint = '/api/flower-orders';
 
-async function api(body?: object) {
-  const response = await fetch(endpoint, {
+async function api(body?: object, statsOnly = false) {
+  const response = await fetch(statsOnly ? endpoint + '?stats=1' : endpoint, {
     cache: 'no-store',
     ...(body ? { method: 'POST', body: JSON.stringify(body), headers: {
       'Content-Type': 'application/json', 'X-Kvitka-Request': '1',
@@ -607,7 +607,6 @@ export function AdminOrders() {
         });
         setBaseline(JSON.stringify({ ...draft, revision: order.revision }));
         setNotice('Зміни збережено.');
-        void api().then(data => setStats(data.stats)).catch(() => {});
       } catch (reason) {
         setSaveFailed(true);
         setError(message(reason));
@@ -815,7 +814,11 @@ export function AdminOrders() {
       </dialog>
       <div className="ko-actions">
         <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>
-        <button type="button" onClick={() => statistics.current?.showModal()}>Статистика продажів</button>
+        <button type="button" disabled={busy} onClick={() => void run(async () => {
+          const data = await api(undefined, true);
+          setStats(data.stats);
+          statistics.current?.showModal();
+        })}>Статистика продажів</button>
       </div>
       <dialog ref={paymentDialog} className="ko-stats-dialog ko-payment-dialog" aria-label="Оплата замовлення" onClose={() => setPaymentId('')}>
         <h2>Оплата замовлення {paymentOrder && '№' + orderNumber(paymentOrder)}</h2>
