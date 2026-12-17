@@ -1,4 +1,5 @@
 'use client';
+import Showcase from './Showcase';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -288,6 +289,7 @@ export default function HomePage() {
         </div>
       </section>
 
+      <Showcase compact />
       <section id="catalog" className="py-12 px-4 sm:px-6 bg-white border-b border-[#F0ECE1]">
         <div className="max-w-5xl mx-auto text-center space-y-6">
           <h2 className="text-2xl sm:text-3xl font-['Bodoni_Moda'] uppercase tracking-[0.15em] text-[#6E3613] font-bold">
