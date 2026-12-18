@@ -1,4 +1,5 @@
 'use client';
+import Showcase from './Showcase';
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
@@ -715,6 +716,7 @@ export function AdminOrders() {
         required onChange={event => setPassword(event.target.value)} /></label>
       <button disabled={busy}>Увійти</button>
     </form> : <>
+      <details className="ko-panel"><summary>Вітрина</summary><Showcase admin /></details>
       <div className="ko-admin-create">
         <div className="ko-actions">
         <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
