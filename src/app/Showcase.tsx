@@ -1,7 +1,7 @@
 'use client';
 import {useState,useEffect} from 'react';
 import Link from 'next/link';
-type Bouquet={id:string;price:number;description:string;photo:string};
+type Bouquet={id:string;price:number;description:string;photo:string;gallery?:Record<string,string>};
 export default function Showcase({compact=false}){
   const [items,setItems]=useState<Bouquet[]>();
   const [failed,setFailed]=useState(false);
@@ -30,10 +30,11 @@ export default function Showcase({compact=false}){
         const label='Вітрина №'+code+' • '+b.price+' грн '+b.description;
         return <article key={b.id} className="space-y-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img loading="lazy" className="aspect-[4/5] w-full rounded-2xl object-cover" src={b.photo} alt={b.description||'Букет №'+code}/>
+          <div className="flex overflow-x-auto snap-x snap-mandatory rounded-2xl">{Object.values(b.gallery||{a:b.photo}).map((url,i)=><img key={url} loading="lazy" className="aspect-[4/5] w-full shrink-0 snap-center object-cover" src={url} alt={(b.description||'Букет №'+code)+' · фото '+(i+1)}/>)}</div>
+          {b.gallery&&Object.keys(b.gallery).length>1&&<small>Гортайте фото · {Object.keys(b.gallery).length}</small>}
           <p className="text-xl">{b.price} грн <small className="text-sm opacity-70">№{code}</small></p>
           <p className="break-words">{b.description}</p>
-          <a className="inline-block rounded-full bg-[#384630] px-5 py-3 text-white" href={'https://orders.kvitka.lviv.ua/order?bouquet='+encodeURIComponent(label)}>Замовити цей букет</a>
+          <a className="inline-block rounded-full bg-[#384630] px-5 py-3 text-white" href={'https://orders.kvitka.lviv.ua/order?bouquet='+encodeURIComponent(label)} target="_blank" rel="noopener noreferrer">Придбати</a>
         </article>;
       })}
     </div>
