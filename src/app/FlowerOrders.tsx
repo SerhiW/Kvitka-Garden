@@ -366,7 +366,6 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
           <OrderCardFields details={details} change={change} />
           <section>
             <h2>Реквізити для оплати</h2>
-            {details.method === 'delivery' && <p className="ko-form-note">Якщо потрібна доставка, перед оплатою уточніть, будь ласка, її вартість з нами в чаті.</p>}
             {bankAccount ? <div className="ko-bank">
               <div><strong>ФОП Бабій Сергій Петрович</strong>
                 <p>IBAN <span>{bankAccount}</span></p></div>
@@ -381,6 +380,10 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
                   <li><strong>Повна передоплата</strong>, якщо букет отримує інша людина.</li>
                 </ul>
               </div>
+              {details.method === 'delivery' && <div>
+                <h3>Доставка</h3>
+                <p>Якщо потрібна доставка, перед оплатою уточніть, будь ласка, її вартість з нами в чаті.</p>
+              </div>}
               {(!details.bouquet?.startsWith('Вітрина №') || !!details.orderTotal) && <div>
                 <h3>Вартість букета</h3>
                 <p>{details.orderTotal ? <strong>{details.orderTotal} грн</strong> : 'Вартість букета повідомимо в чаті.'}</p>
