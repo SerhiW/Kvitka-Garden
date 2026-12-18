@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from '../../flower-order-fields';
-import { StockConflict, bouquetReports, lookupOrder, notificationState, firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
+import { StockConflict, lookupOrder, notificationState, firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
 
 const useFirestore = process.env.KVITKA_ORDER_STORAGE === 'firestore';
 
@@ -170,7 +170,7 @@ async function getOrders(request: Request) {
       } catch { return json({ configured: true, reachable: false }); }
     }
     if (new URL(request.url).searchParams.get('stats') === '1') {
-      return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()), bouquets: useFirestore ? await bouquetReports() : [] });
+      return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()) });
     }
     const [orders, stats] = await Promise.all([
       useFirestore ? firestoreOrders() : activeOrders(),
@@ -234,16 +234,15 @@ async function notifyTelegram(order: Order) {
       if (chunks[chunks.length - 1].length + line.length > 3950) chunks.push(header + ' · продовження');
       chunks[chunks.length - 1] += '\n' + line;
     }
-    for (const text of chunks) {
+    for (const [index,text] of chunks.entries()) {
       const body = new FormData();
-      body.set('text', text);
-      if(text===chunks[0]){
-        const button=(label:string,action:string)=>({text:label,url:'https://orders.kvitka.lviv.ua/admin?order='+order.id+'&do='+action});
-        body.set('reply_markup', JSON.stringify({ inline_keyboard: [
-          [button('✅ Підтвердити','confirm'),button('💳 Оплата','payment')],
-          [button('💐 Виконано','complete')],
-        ] }));
-      }
+      const label = 'Відкрити замовлення в адмінпанелі';
+      const last = index === chunks.length - 1;
+      body.set('text', last ? text + '\n\n' + label : text);
+      if(last) body.set('entities', JSON.stringify([{
+        type:'text_link', offset:text.length+2, length:label.length,
+        url:'https://orders.kvitka.lviv.ua/admin?order='+order.id+'&do=details',
+      }]));
       body.set('link_preview_options', JSON.stringify({ is_disabled: true }));
       await send('sendMessage', body);
     }
