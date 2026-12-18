@@ -190,8 +190,10 @@ async function notifyTelegram(order: Order) {
   if (!token || order.stage !== 'new') return;
   try {
     const d = order.details;
-    const number = order.order_number?.toString().padStart(4, '0') ?? order.id.slice(0, 8);
-    const header = '🌷 Замовлення №' + number + ' · ' + order.id.slice(0, 8);
+    const number = order.order_number?.toString().padStart(4, '0');
+    const header = number ? '🌷 Замовлення №' + number : '🌷 Замовлення';
+    const showcase = /^\s*Вітрина\s*№/i.test(d.bouquet || '');
+    const price = d.orderTotal || (showcase ? d.bouquet?.match(/•\s*([\d ]+(?:[.,]\d+)?)\s*грн/i)?.[1]?.trim() : undefined);
     const delivery = d.method === 'delivery';
     const cost = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
     const sum = d.orderTotal && (!delivery || d.deliveryFee) ? cost(d.orderTotal) + cost(d.deliveryFee || '0') : null;
@@ -203,13 +205,13 @@ async function notifyTelegram(order: Order) {
       d.recipientType === 'other' ? 'Отримувач: ' + [d.recipient, d.recipientPhone].filter(Boolean).join(' · ') : d.recipientType === 'self' && 'Отримує замовник',
       delivery && d.addressToConfirm === 'yes' && 'Уточнити адресу в отримувача',
       delivery && [d.address, d.addressExtra].filter(Boolean).join(', '), delivery && d.mapPin,
-      d.bouquet && '💐 Букет: ' + d.bouquet,
+      !showcase && d.bouquet && '💐 Букет: ' + d.bouquet,
       d.wishes && 'Побажання: ' + d.wishes,
       d.budgetMin && 'Бюджет від ' + d.budgetMin + ' грн', d.budgetMax && 'Бюджет до ' + d.budgetMax + ' грн',
       d.cardChoice === 'no' ? 'Без листівки' : (d.cardChoice === 'yes' || d.card) && '💌 Листівка: ' + (d.card || 'так'),
       d.comment && 'Коментар: ' + d.comment,
       '💳 ' + payments[order.payment],
-      d.orderTotal && 'Вартість букета: ' + d.orderTotal + ' грн',
+      price && 'Вартість букета: ' + price + ' грн',
       delivery && (d.deliveryFee ? 'Доставка: ' + d.deliveryFee + ' грн' : 'Вартість доставки не вказана'),
       sum !== null && 'Разом: ' + sum / 100 + ' грн',
       order.advance != null && 'Передоплата: ' + order.advance + ' грн',
