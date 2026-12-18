@@ -13,7 +13,7 @@ async function media(id:string,file?:File){
   if(file) body.set('file',file);
   const res=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/'+(file?'upload':'destroy'),{method:'POST',body});
   const data=await res.json();
-  if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');throw Error('Cloudinary '+res.status+' '+(/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
+  if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');console.error('Upload rejection',reason.split(secret).join('…').split(key).join('…').replace(/[A-Za-z0-9_-]{9,}/g,'…').slice(0,160));throw Error('Cloudinary '+res.status+' '+(/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
   return data.secure_url as string;
 }
 type Item=import('../../shelf').Bouquet & {gallery?:Record<string,string>};
