@@ -588,6 +588,7 @@ export function AdminOrders() {
     window.history.replaceState(null,'',url.pathname);
     const o=orders.find(row=>row.id===id);
     if(!o||o.stage==='cancelled'||o.stage==='draft'){setError('Це замовлення недоступне.');return}
+    if(action==='details'){setSelected(o);setBaseline(JSON.stringify(o));detailsDialog.current?.showModal();return}
     if(action==='payment'){setPaymentId(o.id);paymentDialog.current?.showModal();return}
     if(action!=='complete'&&action!=='confirm')return;
     if(o.stage==='completed'||(action==='confirm'&&o.stage==='confirmed')){setNotice('Цю дію вже виконано.');return}
@@ -814,7 +815,7 @@ export function AdminOrders() {
         <ul className="ko-order-cards">
           {shown.map(order => <li key={order.id}>
             <strong>{order.details.date ? displayDate(order.details.date) : 'Без дати'} · {order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
-            <p>{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
+            <p>{order.stage==='confirmed'&&'✓ Підтверджено · '}{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
             <div className="ko-actions">
               <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={() => open(order)}>Деталі</button>
@@ -862,7 +863,7 @@ export function AdminOrders() {
         <section className="ko-panel"><h2>Повторні клієнти · {repeatCustomers}</h2>
         <p>Від двох виконаних замовлень на один номер телефону серед збережених замовлень.</p>
         <h2>Популярність букетів</h2>
-        <p>Від початку обліку · {views} переглядів · {purchases} замовлень · конверсія {ratio(purchases,views)}</p>
+        <p>Від початку обліку · Перегляди {views} · Замовлення {purchases} · Конверсія {ratio(purchases,views)}</p>
         <small>Один перегляд картки за відкриття сторінки. Час до продажу включає резерв. Скасовані резерви не враховуємо.</small>
         <ul className="ko-order-cards">{reports.map(b=><li key={b.id}>
           <strong>{b.description||'Букет'} · {b.price} грн · №{b.id.slice(0,8).toUpperCase()}</strong>
