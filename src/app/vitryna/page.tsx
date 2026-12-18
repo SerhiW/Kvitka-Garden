@@ -39,6 +39,7 @@ export default function Page(){
  {msg&&<p role="status" className="sticky top-0 z-10 rounded-xl bg-[#faf5eb] p-3">{msg}</p>}
  {login?<form className="ko-panel" onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget))}}><label>Ключ доступу<input type="password" name="password" autoComplete="current-password" required/></label><button disabled={busy}>Увійти</button></form>:list?<>
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
+ <button disabled={busy} onClick={async()=>{const f=new FormData();f.set('hidden','on');f.set('description','Тест Kvitka · приховано');f.set('price','1');for(const path of ['/opengraph-image.jpg','/order/opengraph-image.jpg']){const response=await fetch(path);if(!response.ok){say('Перевірте зображення');return}f.append('photo',await response.blob(),'test.jpg')}void send(f)}}>Перевірити 2 фото приховано</button>
  <details className="ko-panel" open={!list.length}><summary className="cursor-pointer">Додати букет</summary><p className="my-3 text-sm">Виберіть фото з галереї. На сайт підуть стиснені копії.</p>{form()}</details>
  <div className="grid gap-4 sm:grid-cols-2">{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено через 7 днів.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
