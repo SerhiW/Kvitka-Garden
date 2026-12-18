@@ -104,11 +104,15 @@ const documentName = (path: string) => root() + '/' + path;
 export async function shelfDocument() {
   const path = 'storefront/bouquets';
   const doc = await get(path);
+  const old=decode(doc?.fields);
   return {
-    items: Object.values(decode(doc?.fields)) as import('../../shelf').Bouquet[],
+    items: Object.values(old) as import('../../shelf').Bouquet[],
     save: (items: import('../../shelf').Bouquet[]) => commit([{
       update: {name: documentName(path), fields: encode(Object.fromEntries(items.map(item => ['b'+item.id,item])))},
       currentDocument: doc ? {updateTime:doc.updateTime} : {exists:false}
-    }])
+    },...items.filter(b=>b.status==='Продано' && (old['b'+b.id] as {status?:string}|undefined)?.status!=='Продано').map(b=>({
+      update:{name:documentName('bouquetReports/'+b.id),fields:encode({id:b.id,created:b.created,description:b.description,price:b.price,sold:b.changed})},
+      updateMask:{fieldPaths:['id','created','description','price','sold']}
+    }))])
   };
 }
