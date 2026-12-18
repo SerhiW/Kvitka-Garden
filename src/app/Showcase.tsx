@@ -1,7 +1,29 @@
 'use client';
-import {useState,useEffect} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import Link from 'next/link';
 type Bouquet={id:string;price:number;description:string;photo:string;gallery?:Record<string,string>};
+function Product({b,first}:{b:Bouquet;first:boolean}){
+ const pics=Object.values(b.gallery||{cover:b.photo});
+ const [index,choose]=useState(0);
+ const n=index%pics.length;
+ const dialog=useRef<HTMLDialogElement>(null),start=useRef(0);
+ const label='Вітрина №'+b.id.slice(0,8).toUpperCase()+' • '+b.price+' грн '+b.description;
+ const step=(d:number)=>choose((n+d+pics.length)%pics.length);
+ const swipe={onTouchStart:(e:React.TouchEvent)=>{start.current=e.touches[0].clientX},onTouchEnd:(e:React.TouchEvent)=>{const dx=e.changedTouches[0].clientX-start.current;if(Math.abs(dx)>48)step(dx<0?1:-1)}};
+ const alt=b.description||'Готовий букет';
+ return <article className="stem">
+ <div className="photos"><button type="button" className="cover" aria-label="Збільшити фото букета" {...swipe} onClick={()=>dialog.current?.showModal()}>
+ <img src={pics[n]} alt={alt} loading={first?'eager':'lazy'}/><span className="zoom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span></button>
+ {pics.length>1&&<div className="film">{pics.map((src,i)=><button key={src} aria-pressed={n===i} aria-label={'Фото '+(i+1)+' з '+pics.length} onClick={()=>choose(i)}><img loading="lazy" alt="" src={src}/></button>)}</div>}</div>
+ <div className="choice"><span className="available">У наявності</span>
+ {b.description&&<p>{b.description}</p>}
+ <strong>{b.price.toLocaleString('uk-UA')} грн</strong>
+ <a href={'https://orders.kvitka.lviv.ua/order?bouquet='+encodeURIComponent(label)} target="_blank" rel="noopener noreferrer">Придбати <span aria-hidden="true">→</span></a></div>
+ <dialog ref={dialog} aria-label="Фото букета" onKeyDown={e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}}>
+ <img {...swipe} src={pics[n]} alt={alt} loading="lazy"/><button className="close" aria-label="Закрити" onClick={()=>dialog.current?.close()}>×</button>
+ {pics.length>1&&<div><button aria-label="Попереднє фото" onClick={()=>step(-1)}>‹</button>{n+1} / {pics.length}<button aria-label="Наступне фото" onClick={()=>step(1)}>›</button></div>}</dialog>
+ </article>
+}
 export default function Showcase({compact=false}){
   const [items,setItems]=useState<Bouquet[]>();
   const [failed,setFailed]=useState(false);
@@ -20,6 +42,9 @@ export default function Showcase({compact=false}){
     window.addEventListener('focus',refresh);
     return ()=>{current=false;window.removeEventListener('focus',refresh)};
   },[]);
+  if(!compact)return <main className="garden-shop"><style>{"body:has(.garden-shop){background:#f7f5ef}.garden-shop{color:#292e22;max-width:1140px;margin:auto;padding:clamp(22px,4vw,48px) 16px 56px;text-align:center}.garden-shop header img{width:140px;height:48px;object-fit:cover;mix-blend-mode:multiply;margin:auto}.garden-shop h1{font:400 clamp(32px,5vw,54px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:16px auto clamp(22px,3vw,36px)}.bouquets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:24px}.stem{display:flex;flex-direction:column;min-width:0;background:#fffefa;border:1px solid #dedfd3;box-shadow:0 4px 16px #292e2208;border-radius:20px;padding:12px;text-align:left}.photos{min-width:0}.stem button{cursor:pointer}.stem img{display:block;width:100%;height:100%;object-fit:cover}.cover{width:100%;aspect-ratio:4/5;position:relative;display:block;border-radius:13px;overflow:hidden;background:#eeede4}.zoom,.stem dialog button{display:grid;place-items:center;border-radius:50%;background:#fffefaf2;color:#292e22;width:44px;height:44px}.zoom{position:absolute;right:12px;bottom:12px}.film{display:flex;gap:6px;overflow:auto;margin-top:10px}.film button{width:clamp(44px,14%,58px);flex-shrink:0;aspect-ratio:1;border:2px solid transparent;border-radius:10px;padding:2px}.film img{border-radius:6px}.film [aria-pressed=true]{border-color:#556b2f}.choice{padding:20px 8px 8px;display:flex;flex-direction:column;gap:12px;flex:1}.available{font-size:14px;color:#50652e;font-weight:600;display:flex;align-items:center;gap:8px}.available:before{content:'';width:8px;height:8px;background:#708747;border-radius:50%}.choice p{overflow-wrap:anywhere;line-height:1.5;white-space:pre-line}.choice strong{font:400 32px/1.2 Georgia,serif;margin-top:auto}.choice a{display:flex;align-items:center;justify-content:center;gap:14px;background:#556b2f;color:white;min-height:52px;border-radius:12px;font-size:17px;font-weight:600;text-decoration:none}.choice a:hover{background:#405324}.choice a span{font-size:22px}.stem :focus-visible{outline:3px solid #85642e;outline-offset:3px}.stem dialog{margin:auto;background:transparent;color:white;max-width:96vw;max-height:98dvh}.stem dialog::backdrop{background:#11140ef5}.stem dialog img{width:auto;max-width:95vw;height:auto;max-height:84dvh;object-fit:contain;margin:auto}.stem dialog button{font-size:29px}.stem dialog .close{position:absolute;right:8px;top:8px}.stem dialog div{display:flex;align-items:center;justify-content:center;gap:22px;padding-top:8px}body:has(.stem dialog[open]){overflow:hidden}@media(min-width:720px){.stem:only-child{display:grid;grid-template-columns:55% 45%;align-items:center;max-width:850px;width:100%;margin:auto}.stem:only-child .choice{padding:clamp(24px,4vw,48px);gap:22px}.stem:only-child strong{font-size:42px}.stem:only-child .cover{aspect-ratio:1/1.12}.stem:only-child .choice a{margin-top:6px}}@media(max-width:719px){.garden-shop{max-width:510px}.choice{display:grid;grid-template-columns:1fr auto;align-items:center;padding:14px 4px 4px}.choice strong{grid-column:2;grid-row:1;font-size:27px}.choice p,.choice a{grid-column:1/-1}.garden-shop header img{width:122px;height:40px}.garden-shop h1{margin-top:10px}.stem{padding:9px}.cover{max-height:53svh}}"}</style><header><img src="/logo.png" alt="Kvitka Garden"/><h1>Букети в наявності</h1></header>
+  <div role="status">{failed?<><p>Не вдалося завантажити букети.</p><button className="mt-4 underline" onClick={()=>location.reload()}>Спробувати ще</button></>:!items?'Завантаження…':!items.length?'Зараз на вітрині немає готових букетів.':''}</div>
+  <div className="bouquets">{items?.map((b,i)=><Product key={b.id} b={b} first={i===0}/>)}</div></main>;
   if(compact&&!items?.length)return null;
   return <section className="mx-auto max-w-5xl px-4 py-8 text-center text-[#384630]">
     {compact&&<h2 className="mb-6 font-serif text-3xl">Букети в наявності</h2>}
