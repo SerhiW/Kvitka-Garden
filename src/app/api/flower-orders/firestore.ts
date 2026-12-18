@@ -192,7 +192,10 @@ export async function firestoreCreate(input: NewOrder, onCreated?: (order: Order
       stage: 'new', payment: 'unpaid', advance: null, seen: false, share_token: null,
       channel: 'unknown', customer_type: 'unknown', ...input,
     };
+    const stock = await stockChanges(undefined,order);
+    if(order.stage==='new')Object.assign(order,{notification:'pending'});
     const committed = await commit([
+      ...stock,
       { update: { name, fields: encode(order) }, currentDocument: { exists: false } },
       { update: { name: documentName(sequence), fields: encode({ last: orderNumber }) },
         currentDocument: counter ? updateTime(counter) : { exists: false } },
@@ -222,7 +225,7 @@ export async function firestoreUpdate(
     const writes: Write[] = [
       { delete: doc.name, currentDocument: updateTime(doc) },
       { update: { name: documentName(sequence), fields: encode({ last: last - 1 }) }, currentDocument: updateTime(counter) },
-      ...metricWrites(before),
+      ...metricWrites(before), ...await stockChanges(before),
     ];
     for (const item of await query(orders)) {
       const next = asOrder(item);
@@ -236,8 +239,10 @@ export async function firestoreUpdate(
     return;
   }
   const after = patch && { ...before, ...patch, revision: revision + 1 };
+  const stock = await stockChanges(before,after);
+  if(before.stage==='draft'&&after?.stage==='new')Object.assign(after,{notification:'pending'});
   const write = after ? { update: { name: doc.name, fields: encode(after) } } : { delete: doc.name };
-  if (await commit([{ ...write, currentDocument: updateTime(doc) }, ...metricWrites(before, after)])) return after ?? before;
+  if (await commit([...stock, { ...write, currentDocument: updateTime(doc) }, ...metricWrites(before, after)])) return after ?? before;
 }
 
 export async function firestoreClearHistory(days: number) {
@@ -257,3 +262,83 @@ export async function firestoreClearHistory(days: number) {
   }
   return removed;
 }
+
+// A single conditional commit changes inventory, order and counters together.
+type Stock = import('../../shelf').Bouquet & { reservedAt?: number; owner?: string; soldAt?: number };
+const shelfPath = 'storefront/bouquets';
+const reportPath = 'bouquetReports';
+const fiveDays = 5 * 86400000;
+function reportWrite(b: Stock, increments: Record<string, number> = {}): Write {
+  const fields = { id:b.id, description:b.description, created:b.created, price:b.price, sold:b.soldAt || 0 };
+  return {update:{name:documentName(reportPath+'/'+b.id),fields:encode(fields)},updateMask:{fieldPaths:Object.keys(fields)},
+    ...(Object.keys(increments).length ? {updateTransforms:Object.entries(increments).map(([fieldPath,n])=>({fieldPath,increment:value(n)}))}:{})};
+}
+function stockWrite(doc:Document, list:Stock[]):Write {
+  return {update:{name:doc.name,fields:encode(Object.fromEntries(list.map(b=>['b'+b.id,b])))},currentDocument:updateTime(doc)};
+}
+export class StockConflict extends Error {}
+async function stockChanges(before?: Order, after?: Order):Promise<Write[]> {
+  const active=(o?:Order)=>!!o && ['new','confirmed'].includes(o.stage);
+  const acquiring=active(after)&&!active(before);
+  const releasing=active(before)&&!active(after);
+  if(!acquiring&&!releasing)return [];
+  const source=acquiring?after:before;
+  const match=source?.details.bouquet?.match(/^Вітрина №([a-f0-9]{8})\s*•\s*(\d+)\s*грн/i);
+  const linked=(before as (Order & {stockId?:string})|undefined)?.stockId;
+  if(!match&&!linked){
+    if(acquiring&&/^Вітрина\s*№/i.test(source?.details.bouquet||''))throw new StockConflict('Відкрийте букет на вітрині повторно.');
+    return [];
+  }
+  const doc=await get(shelfPath);
+  const list=Object.values(decode(doc?.fields)) as Stock[];
+  const candidates=list.filter(b=>linked?b.id===linked:b.id.slice(0,8).toLowerCase()===match?.[1].toLowerCase());
+  const b=candidates[0],now=Date.now();
+  if(acquiring&&after){
+    if(!doc||candidates.length!==1||b.status!=='В наявності')throw new StockConflict('Цей букет уже недоступний. Оберіть інший букет на вітрині.');
+    if(match&&Number(match[2])!==b.price)throw new StockConflict('Ціна змінилася. Відкрийте букет на вітрині ще раз.');
+    Object.assign(after,{stockId:b.id});
+    after.details.orderTotal=String(b.price);
+    Object.assign(b,{owner:after.id,reservedAt:now,changed:now,status:'Резерв'});
+    return [stockWrite(doc,list),reportWrite(b,{orders:1})];
+  }
+  if(!doc||!b||!before||b.owner!==before.id||b.status!=='Резерв')return [];
+  const deadline=(b.reservedAt??b.changed)+fiveDays;
+  const sold=after?.stage==='completed'||now>=deadline;
+  b.status=sold?'Продано':'В наявності';b.changed=sold?Math.min(now,deadline):now;
+  if(sold)b.soldAt=b.changed;
+  delete b.owner;delete b.reservedAt;
+  return [stockWrite(doc,list),reportWrite(b,sold?{}:{orders:-1})];
+}
+export async function expireStock(){
+  const doc=await get(shelfPath);if(!doc)return;
+  const list=Object.values(decode(doc.fields)) as Stock[],writes:Write[]=[];
+  for(const b of list){
+    const deadline=(b.reservedAt??b.changed)+fiveDays;
+    if(b.status!=='Резерв'||Date.now()<deadline)continue;
+    b.status='Продано';b.changed=deadline;b.soldAt=deadline;delete b.owner;delete b.reservedAt;
+    writes.push(reportWrite(b));
+  }
+  if(writes.length)await commit([stockWrite(doc,list),...writes]);
+}
+export async function recordViews(ids:string[]){
+  const doc=await get(shelfPath);
+  const items=Object.values(decode(doc?.fields)) as Stock[];
+  const writes=items.filter(b=>b.status==='В наявності'&&ids.includes(b.id)).map(b=>({
+    update:{name:documentName(reportPath+'/'+b.id),fields:encode({id:b.id,created:b.created,description:b.description,price:b.price})},updateMask:{fieldPaths:['id','created','description','price']},
+    updateTransforms:[{fieldPath:'views',increment:value(1)}],
+  }));
+  if(writes.length)await commit(writes);
+}
+export async function bouquetReports(){
+  const [docs,stock]=await Promise.all([query(reportPath),get(shelfPath)]);
+  const rows=new Map(docs.map(doc=>[doc.name.split('/').pop(),decode(doc.fields)]));
+  for(const b of Object.values(decode(stock?.fields)) as Stock[]){
+    if(b.status==='deleting')continue;
+    rows.set(b.id,{...rows.get(b.id),id:b.id,created:b.created,description:b.description,price:b.price,sold:b.soldAt||(b.status==='Продано'?b.changed:0)});
+  }
+  return [...rows.values()].filter(row=>row.id);
+}
+export async function notificationState(id:string,state:string){
+  return commit([{update:{name:documentName(orders+'/'+id),fields:encode({notification:state})},updateMask:{fieldPaths:['notification']},currentDocument:{exists:true}}]);
+}
+export async function lookupOrder(id:string){const doc=await get(orders+'/'+id);return doc&&asOrder(doc)}
