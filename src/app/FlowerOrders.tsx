@@ -327,7 +327,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
         <fieldset disabled={busy || blocked}>
           {details.bouquet && <section>
             <h2>Обраний букет</h2>
-            <p>{details.bouquet}</p>
+            {details.bouquet.startsWith('Вітрина №') ? <><p>Вартість букета — {details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] || 'уточніть у флориста'}</p><p className="mt-3 text-sm">Можливість і вартість доставки потрібно уточнити окремо.</p></> : <p>{details.bouquet}</p>}
             {details.bouquetPhoto && <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={details.bouquetPhoto} alt="Обраний букет" width={180} />
