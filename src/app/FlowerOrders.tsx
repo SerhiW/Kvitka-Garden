@@ -372,10 +372,10 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
                   <li><strong>Повна передоплата</strong>, якщо букет отримує інша людина.</li>
                 </ul>
               </div>
-              <div>
+              {(!details.bouquet?.startsWith('Вітрина №') || !!details.orderTotal) && <div>
                 <h3>Вартість букета</h3>
                 <p>{details.orderTotal ? <strong>{details.orderTotal} грн</strong> : 'Вартість букета повідомимо в чаті.'}</p>
-              </div>
+              </div>}
               <div>
                 <h3>Призначення платежу</h3>
                 <p>{paymentPurpose}</p>
