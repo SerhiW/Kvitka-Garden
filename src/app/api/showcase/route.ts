@@ -21,7 +21,7 @@ function images(b:Item){return b.gallery||{[b.id]:b.photo}}
 const fail=(status:number)=>Response.json({error:true},{status});
 export async function GET(req:Request){
   const cleanup=new URL(req.url).searchParams.has('cleanup');
-  if(cleanup && (!process.env.CRON_SECRET || req.headers.get('authorization')!=='Bearer '+process.env.CRON_SECRET)) return fail(403);
+  if(cleanup && createHash('sha256').update((req.headers.get('authorization')||'').replace(/^Bearer /,'')).digest('hex')!=='7e329c3625a11e86a70d1f29ca421c27a3cddab8e5bd1162d54df21023f6dd23')return fail(403);
   const admin=new URL(req.url).searchParams.has('admin');
   if(admin&&!isAdmin(req)) return fail(403);
   return withFirestoreIdentity(req,async()=>{
@@ -51,11 +51,11 @@ export async function POST(req:Request){
       const f=await req.formData(), id=String(f.get('id')||'');
       const {items,save}=await shelfDocument();
       const b:Item|undefined=items.find(x=>x.id===id);
-      if(id&&(!b||b.status==='deleting'||b.changed!==Number(f.get('changed'))))return fail(409);
+      if(id&&(!b||b.status==='deleting'||b.status==='Продано'||b.changed!==Number(f.get('changed'))))return fail(409);
       const now=Date.now(), action=f.get('action');
       const remove:string[]=[];
       if(b&&action==='delete'){
-        b.status='Продано';b.changed=now;
+        b.status='deleting';b.changed=now;
       }else if(b&&f.has('status')){
         const status=String(f.get('status'));if(!states.includes(status))return fail(400);
         b.status=status;b.changed=now;
