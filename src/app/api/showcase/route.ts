@@ -1,3 +1,4 @@
+import {recordViews,expireStock,withFirestoreIdentity as runStock} from '../flower-orders/firestore';
 import {createHash,randomUUID} from 'node:crypto';
 import {isAdmin} from './auth';
 import {shelfDocument,withFirestoreIdentity} from './storage';
@@ -16,6 +17,7 @@ async function media(id:string,file?:File){
   if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');throw Error('Cloudinary '+res.status+' '+(/missing permissions/i.test(reason)?'permissions':/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
   return data.secure_url as string;
 }
+type Managed=import('../../shelf').Bouquet & {owner?:string;reservedAt?:number;soldAt?:number};
 type Item=import('../../shelf').Bouquet & {gallery?:Record<string,string>};
 function images(b:Item){return b.gallery||{[b.id]:b.photo}}
 const fail=(status:number)=>Response.json({error:true},{status});
@@ -25,7 +27,10 @@ export async function GET(req:Request){
   const admin=new URL(req.url).searchParams.has('admin');
   if(admin&&!isAdmin(req)) return fail(403);
   return withFirestoreIdentity(req,async()=>{
-    const {items}=await shelfDocument();
+    let {items}=await shelfDocument();
+    if(items.some((b:Managed)=>b.status==='Резерв'&&Date.now()-(b.reservedAt??b.changed)>=432000000)){
+      await runStock(req,expireStock);items=(await shelfDocument()).items;
+    }
     if(cleanup){
       for(const b of items.filter(b=>b.status==='Продано'&&Date.now()-b.changed>=604800000)){
         const fresh=await shelfDocument();
@@ -43,6 +48,13 @@ export async function GET(req:Request){
   });
 }
 export async function POST(req:Request){
+  if(new URL(req.url).searchParams.has('views')){
+    if(!['https://www.kvitka.lviv.ua','https://kvitka.lviv.ua'].includes(req.headers.get('origin')||''))return fail(403);
+    const raw=await req.text();if(raw.length>1600)return fail(400);
+    const ids=raw.split(',').filter(id=>/^[a-f0-9-]{36}$/i.test(id)).slice(0,40);
+    if(ids.length)await runStock(req,()=>recordViews(ids));
+    return new Response(null,{status:204});
+  }
   if(!isAdmin(req)||req.headers.get('x-showcase')!=='1')return fail(403);
   return withFirestoreIdentity(req,async()=>{
     const uploads:string[]=[];
@@ -50,14 +62,20 @@ export async function POST(req:Request){
     try{
       const f=await req.formData(), id=String(f.get('id')||'');
       const {items,save}=await shelfDocument();
-      const b:Item|undefined=items.find(x=>x.id===id);
+      const b:(Item & Managed)|undefined=items.find(x=>x.id===id);
       if(id&&(!b||b.status==='deleting'||b.status==='Продано'||b.changed!==Number(f.get('changed'))))return fail(409);
       const now=Date.now(), action=f.get('action');
+      if(b?.status==='Резерв'){
+        b.reservedAt??=b.changed;
+        if(b.owner&&(action==='delete'||f.has('status')))return Response.json({error:'linked'},{status:409});
+      }
       const remove:string[]=[];
       if(b&&action==='delete'){
         b.status='deleting';b.changed=now;
       }else if(b&&f.has('status')){
         const status=String(f.get('status'));if(!states.includes(status))return fail(400);
+        if(status==='Резерв')b.reservedAt??=now;else delete b.reservedAt;
+        if(status==='Продано')b.soldAt=now;
         b.status=status;b.changed=now;
       }else{
         const price=Number(f.get('price')),description=String(f.get('description')||'').trim();
