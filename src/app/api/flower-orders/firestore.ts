@@ -213,6 +213,28 @@ export async function firestoreUpdate(
   if (!doc) return;
   const before = asOrder(doc);
   if (before.revision !== revision || !allowed(before)) return;
+  // Only explicit deletion closes a gap. History cleanup bypasses this path.
+  if (!patch && before.order_number != null) {
+    const removedNumber = before.order_number;
+    const counter = await get(sequence);
+    const last = Number(decode(counter?.fields).last ?? 0);
+    if (!counter || last < removedNumber) return;
+    const writes: Write[] = [
+      { delete: doc.name, currentDocument: updateTime(doc) },
+      { update: { name: documentName(sequence), fields: encode({ last: last - 1 }) }, currentDocument: updateTime(counter) },
+      ...metricWrites(before),
+    ];
+    for (const item of await query(orders)) {
+      const next = asOrder(item);
+      if (next.order_number == null || next.order_number <= removedNumber) continue;
+      writes.push({
+        update: { name: item.name, fields: encode({ order_number: next.order_number - 1, revision: next.revision + 1 }) },
+        updateMask: { fieldPaths: ['order_number', 'revision'] }, currentDocument: updateTime(item),
+      });
+    }
+    if (await commit(writes)) return before;
+    return;
+  }
   const after = patch && { ...before, ...patch, revision: revision + 1 };
   const write = after ? { update: { name: doc.name, fields: encode(after) } } : { delete: doc.name };
   if (await commit([{ ...write, currentDocument: updateTime(doc) }, ...metricWrites(before, after)])) return after ?? before;
