@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from '../../flower-order-fields';
-import { firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
+import { StockConflict, bouquetReports, lookupOrder, notificationState, firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
 
 const useFirestore = process.env.KVITKA_ORDER_STORAGE === 'firestore';
 
@@ -170,7 +170,7 @@ async function getOrders(request: Request) {
       } catch { return json({ configured: true, reachable: false }); }
     }
     if (new URL(request.url).searchParams.get('stats') === '1') {
-      return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()) });
+      return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()), bouquets: useFirestore ? await bouquetReports() : [] });
     }
     const [orders, stats] = await Promise.all([
       useFirestore ? firestoreOrders() : activeOrders(),
@@ -187,8 +187,9 @@ const orderChat = '-1004367358950';
 async function notifyTelegram(order: Order) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chat = orderChat;
-  if (!token || order.stage !== 'new') return;
+  let outcome='sent';
   try {
+    if(!token)throw Error('missing configuration');
     const d = order.details;
     const number = order.order_number?.toString().padStart(4, '0');
     const header = number ? '🌷 Замовлення №' + number : '🌷 Замовлення';
@@ -225,7 +226,7 @@ async function notifyTelegram(order: Order) {
       const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
         method: 'POST', body, signal: AbortSignal.timeout(5000),
       });
-      if (!response.ok) console.error('Telegram delivery failed', response.status, order.order_number);
+      if (!response.ok || !(await response.json()).ok) {outcome='error '+response.status;throw Error('Telegram');}
     };
     const chunks = [header];
     for (const line of lines) {
@@ -236,6 +237,13 @@ async function notifyTelegram(order: Order) {
     for (const text of chunks) {
       const body = new FormData();
       body.set('text', text);
+      if(text===chunks[0]){
+        const button=(label:string,action:string)=>({text:label,url:'https://orders.kvitka.lviv.ua/admin?order='+order.id+'&do='+action});
+        body.set('reply_markup', JSON.stringify({ inline_keyboard: [
+          [button('✅ Підтвердити','confirm'),button('💳 Оплата','payment')],
+          [button('💐 Виконано','complete')],
+        ] }));
+      }
       body.set('link_preview_options', JSON.stringify({ is_disabled: true }));
       await send('sendMessage', body);
     }
@@ -245,7 +253,9 @@ async function notifyTelegram(order: Order) {
       photo.set('photo', new Blob([Uint8Array.from(Buffer.from(d.bouquetPhoto.split(',')[1], 'base64'))], { type: 'image/jpeg' }), 'bouquet.jpg');
       await send('sendPhoto', photo);
     }
-  } catch { console.error('Telegram delivery unavailable', order.order_number); }
+  } catch { if(outcome==='sent')outcome='error';console.error('Telegram delivery unavailable', order.order_number,outcome); }
+  if(useFirestore)await notificationState(order.id,outcome).catch(()=>console.error('Telegram state unavailable',order.order_number));
+  if(outcome!=='sent')return;
 }
 
 export async function POST(request: Request) {
@@ -326,6 +336,12 @@ async function updateOrders(request: Request) {
       return json({ success: true });
     }
     if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
+    if(action==='retryTelegram'&&useFirestore&&typeof id==='string'&&uuid.test(id)){
+      const found=await lookupOrder(id) as (Order & {notification?:string})|undefined;
+      if(!found||!found.notification||found.notification==='sent')return badRequest();
+      await notifyTelegram(found);
+      return json({success:true});
+    }
     if (action === 'clearHistory') {
       if (![0, 30, 90, 180, 365].includes(body.days)) return badRequest();
       return json({ removed: useFirestore ? await firestoreClearHistory(body.days) :
@@ -370,6 +386,9 @@ async function updateOrders(request: Request) {
         customer_type: option(body.customer_type, customerTypes, 'unknown'),
         ...(stage !== 'draft' ? { share_token: null } : {}),
       };
+    } else if (action === 'confirm') {
+      allowed = order => order.stage === 'new';
+      update = {stage:'confirmed',seen:true};
     } else if (action === 'payment') {
       if (body.payment !== payment) return badRequest();
       update = { payment, advance };
@@ -386,7 +405,8 @@ async function updateOrders(request: Request) {
       (await database<Order[]>(target, 'PATCH', update))[0];
     if (!order) return json({ error: 'Замовлення вже змінилося. Оновіть список і повторіть дію.' }, 409);
     return json({ order });
-  } catch {
+  } catch (error) {
+    if(error instanceof StockConflict)return json({error:error.message},409);
     return json({ error: 'Не вдалося зберегти дані. Спробуйте ще раз.' }, 503);
   }
 }
