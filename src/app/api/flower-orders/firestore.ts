@@ -180,7 +180,7 @@ export async function firestoreDraft(token: string) {
   return order?.stage === 'draft' ? order : undefined;
 }
 
-export async function firestoreCreate(input: NewOrder) {
+export async function firestoreCreate(input: NewOrder, onCreated?: (order: Order) => Promise<void>) {
   const name = documentName(orders + '/' + input.id);
   for (let attempt = 0; attempt < 12; attempt++) {
     const existing = await get(orders + '/' + input.id);
@@ -198,7 +198,10 @@ export async function firestoreCreate(input: NewOrder) {
         currentDocument: counter ? updateTime(counter) : { exists: false } },
       ...metricWrites(undefined, order),
     ]);
-    if (committed) return order;
+    if (committed) {
+      await onCreated?.(order);
+      return order;
+    }
   }
   throw new Error('Order number contention');
 }
