@@ -4,18 +4,20 @@ import {shelfDocument,withFirestoreIdentity} from './storage';
 import {states} from '../../shelf';
 
 async function media(id:string,file?:File){
-  const {CLOUDINARY_CLOUD_NAME:cloud,CLOUDINARY_API_KEY:key,CLOUDINARY_API_SECRET:secret}=process.env;
+  const cloud=process.env.CLOUDINARY_CLOUD_NAME?.trim(),key=process.env.CLOUDINARY_API_KEY?.trim(),secret=process.env.CLOUDINARY_API_SECRET?.trim();
   if(!cloud||!key||!secret) throw Error('Missing configuration');
   const fields={public_id:'kvitka/'+id,timestamp:String(Math.floor(Date.now()/1000))};
-  const signature=createHash('sha256').update('public_id='+fields.public_id+'&timestamp='+fields.timestamp+secret).digest('hex');
+  const signature=createHash('sha1').update('public_id='+fields.public_id+'&timestamp='+fields.timestamp+secret).digest('hex');
   const body=new FormData();
   for(const [k,v] of Object.entries({...fields,signature,api_key:key})) body.set(k,v);
   if(file) body.set('file',file);
   const res=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/'+(file?'upload':'destroy'),{method:'POST',body});
   const data=await res.json();
-  if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) throw Error('Media error');
+  if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');throw Error('Cloudinary '+res.status+' '+(/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
   return data.secure_url as string;
 }
+type Item=import('../../shelf').Bouquet & {gallery?:Record<string,string>};
+function images(b:Item){return b.gallery||{[b.id]:b.photo}}
 const fail=(status:number)=>Response.json({error:true},{status});
 export async function GET(req:Request){
   const cleanup=new URL(req.url).searchParams.has('cleanup');
@@ -32,7 +34,7 @@ export async function GET(req:Request){
       }
       const pending=await shelfDocument();
       const deleted=pending.items.filter(x=>x.status==='deleting');
-      for(const b of deleted) await media(b.id);
+      for(const b of deleted) await Promise.all(Object.keys(images(b)).map(id=>media(id)));
       if(deleted.length&&!await pending.save(pending.items.filter(x=>x.status!=='deleting'))) return fail(409);
       return Response.json({removed:deleted.length});
     }
@@ -41,32 +43,42 @@ export async function GET(req:Request){
   });
 }
 export async function POST(req:Request){
-  if(!isAdmin(req)||req.headers.get('x-showcase')!=='1') return fail(403);
+  if(!isAdmin(req)||req.headers.get('x-showcase')!=='1')return fail(403);
   return withFirestoreIdentity(req,async()=>{
-    const form=await req.formData();
-    const {items,save}=await shelfDocument();
-    const id=form.get('id');
-    const now=Date.now();
-    if(id){
-      const b=items.find(x=>x.id===id);
-      const status=String(form.get('status'));
-      if(!b||b.status==='deleting'||!states.includes(status)||b.changed!==Number(form.get('changed'))) return fail(409);
-      b.status=status;
-      b.changed=now;
-    }else{
-      const price=Number(form.get('price'));
-      const description=String(form.get('description')||'').trim();
-      const file=form.get('photo');
-      if(items.length>=500||!Number.isInteger(price)||price<1||price>999999||description.length>160||
-        !(file instanceof File)||file.size>2000000||Buffer.from(await file.slice(0,3).arrayBuffer()).toString('hex')!=='ffd8ff') return fail(400);
-      const uid=randomUUID();
-      const photo=await media(uid,file);
-      items.unshift({id:uid,photo,price,description,status:form.get('hidden')==='on'?states[3]:states[0],created:now,changed:now});
+    const uploads:string[]=[];
+    let writing=false;
+    try{
+      const f=await req.formData(), id=String(f.get('id')||'');
+      const {items,save}=await shelfDocument();
+      const b:Item|undefined=items.find(x=>x.id===id);
+      if(id&&(!b||b.status==='deleting'||b.changed!==Number(f.get('changed'))))return fail(409);
+      const now=Date.now(), action=f.get('action');
+      const remove:string[]=[];
+      if(b&&action==='delete'){
+        b.status='Продано';b.changed=now;
+      }else if(b&&f.has('status')){
+        const status=String(f.get('status'));if(!states.includes(status))return fail(400);
+        b.status=status;b.changed=now;
+      }else{
+        const price=Number(f.get('price')),description=String(f.get('description')||'').trim();
+        const files=f.getAll('photo').filter((x):x is File=>typeof x!=='string'&&x.size>0);
+        const gallery:Record<string,string>=b?{...images(b)}:{};
+        for(const k of Object.keys(gallery))if(f.getAll('remove').includes(k)){delete gallery[k];remove.push(k)}
+        const total=files.length+Object.keys(gallery).length;
+        if(!total||total>6||(!b&&items.length>=450)||price<1||!Number.isInteger(price)||price>999999||description.length>160)return fail(400);
+        for(const file of files)if(file.size>650000||Buffer.from(await file.slice(0,3).arrayBuffer()).toString('hex')!=='ffd8ff')return fail(400);
+        for(const file of files){const k=randomUUID();gallery[k]=await media(k,file);uploads.push(k)}
+        const fields={price,description,changed:now,gallery,photo:Object.values(gallery)[0]};
+        if(b)Object.assign(b,fields);else{const item:Item={...fields,id:randomUUID(),created:now,status:f.has('hidden')?states[3]:states[0]};items.unshift(item)}
+      }
+      writing=true;
+      if(!await save(items)){await Promise.allSettled(uploads.map(k=>media(k)));return fail(409)}
+      await Promise.allSettled(remove.map(k=>media(k)));
+      return Response.json({ok:true});
+    }catch(e){
+      if(!writing)await Promise.allSettled(uploads.map(k=>media(k)));
+      const reason=e instanceof Error&&/^(Cloudinary \d+ \w+|Missing configuration|Firestore write failed)$/.test(e.message)?e.message:'storage';
+      console.error('Showcase',reason);return Response.json({error:reason},{status:502});
     }
-    if(!await save(items)){
-      if(!id) await media(items[0].id);
-      return fail(409);
-    }
-    return Response.json({ok:true});
   });
 }
