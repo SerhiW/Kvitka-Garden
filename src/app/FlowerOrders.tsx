@@ -776,7 +776,7 @@ export function AdminOrders() {
           <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
         </label>}
       </section>
-      <section className="ko-panel">
+      <section className="ko-panel" style={{ backgroundColor: '#edf3e7', borderColor: '#cdddc2' }}>
         <h2>{filter.length === 1 ? 'Доставки на ' + displayDate(filter[0]) : 'Доставки за вибраними датами'} · {deliveries.length}</h2>
         {!deliveries.length && <p>{filter.length ? 'Невиконаних доставок немає.' : 'Виберіть дати в календарі.'}</p>}
         <ul className="ko-order-cards">
@@ -796,7 +796,7 @@ export function AdminOrders() {
           })}
         </ul>
       </section>
-      <section className="ko-panel">
+      <section className="ko-panel" style={{ backgroundColor: '#faf0e2', borderColor: '#e7d5bb' }}>
         <h2>{filter.length === 1 ? 'Замовлення на ' + displayDate(filter[0]) : 'Замовлення за вибраними датами'} · {shown.length}</h2>
         {shown.length === 0 && <p>{filter.length ? 'Замовлень немає.' : 'Виберіть дати в календарі.'}</p>}
         <ul className="ko-order-cards">
