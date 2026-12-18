@@ -567,6 +567,33 @@ export function AdminOrders() {
     .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
       (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
 
+  const [reports,setReports]=useState<{id:string;description:string;price:number;created:number;sold?:number;views?:number;orders?:number}[]>([]);
+  const alerts=orders.filter((o:Order & {notification?:string})=>o.notification && o.notification!=='sent');
+  const phones=new Map<string,number>();
+  for(const o of orders){
+    if(o.stage!=='completed')continue;
+    let phone=o.details.phone?.replace(/\D/g,'')||'';
+    if(/^380\d{9}$/.test(phone))phone=phone.slice(2);
+    if(phone.length>=9)phones.set(phone,(phones.get(phone)||0)+1);
+  }
+  const repeatCustomers=[...phones.values()].filter(n=>n>=2).length;
+  const views=reports.reduce((sum,b)=>sum+(b.views||0),0);
+  const purchases=reports.reduce((sum,b)=>sum+(b.orders||0),0);
+  const ratio=(n:number,v:number)=>v?(100*n/v).toLocaleString('uk-UA',{maximumFractionDigits:1})+' %':'—';
+  const duration=(ms:number)=>ms<60000?'менше хвилини':[Math.floor(ms/86400000)+' д',Math.floor(ms/3600000)%24+' год',Math.floor(ms/60000)%60+' хв'].filter(s=>!s.startsWith('0 ')).join(' ');
+  useEffect(()=>{
+    if(!authenticated||busy)return;
+    const url=new URL(window.location.href),id=url.searchParams.get('order'),action=url.searchParams.get('do');
+    if(!id||!action)return;
+    window.history.replaceState(null,'',url.pathname);
+    const o=orders.find(row=>row.id===id);
+    if(!o||o.stage==='cancelled'||o.stage==='draft'){setError('Це замовлення недоступне.');return}
+    if(action==='payment'){setPaymentId(o.id);paymentDialog.current?.showModal();return}
+    if(action!=='complete'&&action!=='confirm')return;
+    if(o.stage==='completed'||(action==='confirm'&&o.stage==='confirmed')){setNotice('Цю дію вже виконано.');return}
+    if(!window.confirm([action==='confirm'?'Підтвердити замовлення':'Завершити замовлення','№'+orderNumber(o),o.details.name,o.details.date,o.details.time,payments[o.payment]].filter(Boolean).join(' · ')+'?'))return;
+    void run(async()=>{await api({action,id,revision:o.revision});await refresh();setNotice('Замовлення №'+orderNumber(o)+(action==='confirm'?' підтверджено.':' виконано.'))});
+  },[authenticated,busy,orders]);
   async function refresh() {
     const data = await api();
     setOrders(data.orders);
@@ -674,8 +701,9 @@ export function AdminOrders() {
     setNotice('');
   }
 
-  function changeOrder(order: Order, action: 'complete' | 'delete') {
+  function changeOrder(order: Order, action: 'complete' | 'delete' | 'cancel' | 'confirm') {
     if (dirty || busy) return;
+    if(action==='cancel'&&!window.confirm('Скасувати замовлення? Активний резерв повернеться на вітрину.'))return;
     if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди? Його буде вилучено зі статистики, а наступні номери зменшаться на один.')) return;
     void run(async () => {
       await api({ action, id: order.id, revision: order.revision });
@@ -727,6 +755,11 @@ export function AdminOrders() {
         required onChange={event => setPassword(event.target.value)} /></label>
       <button disabled={busy}>Увійти</button>
     </form> : <>
+      {alerts.length>0&&<section className="ko-panel" role="status"><h2>Telegram · немає підтвердження надсилання</h2>
+        {alerts.map((o:Order & {notification?:string})=><div key={o.id} className="ko-actions">
+          <span>№{orderNumber(o)} · {o.notification==='pending'?'Очікуємо відповідь':'Помилка надсилання'}</span>
+          <button type="button" disabled={busy||dirty} onClick={()=>{if(window.confirm('Надіслати ще раз? Якщо повідомлення вже надійшло, з’явиться дублікат.'))void run(async()=>{await api({action:'retryTelegram',id:o.id});await refresh()})}}>Повторити</button>
+        </div>)}</section>}
       <div className="ko-admin-create">
         <div className="ko-actions">
         <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
@@ -811,7 +844,11 @@ export function AdminOrders() {
               {selected.share_token && <label>Посилання для клієнта<input readOnly
                 value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} /></label>}
               {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
-                <button type="button" disabled={busy || dirty} onClick={() => changeOrder(selected, 'complete')}>Завершити замовлення</button>}
+                <div className="ko-actions">
+                  {selected.stage==='new'&&<button type="button" disabled={busy||dirty} onClick={()=>changeOrder(selected,'confirm')}>Підтвердити</button>}
+                  <button type="button" disabled={busy||dirty} onClick={()=>changeOrder(selected,'complete')}>Завершити замовлення</button>
+                  <button type="button" disabled={busy||dirty} onClick={()=>changeOrder(selected,'cancel')}>Скасувати замовлення</button>
+                </div>}
               {dirty && <p role="status">{saveFailed ? 'Зміни ще не збережено.' : 'Автоматичне збереження…'}</p>}
               {saveFailed && <div className="ko-actions">
                 <button type="button" disabled={busy} onClick={() => setSaveFailed(false)}>Повторити збереження</button>
@@ -822,6 +859,16 @@ export function AdminOrders() {
       <dialog ref={statistics} className="ko-stats-dialog" aria-labelledby="ko-sales-heading">
         <button type="button" onClick={() => statistics.current?.close()}>Закрити</button>
         <SalesStats rows={stats} today={today} />
+        <section className="ko-panel"><h2>Повторні клієнти · {repeatCustomers}</h2>
+        <p>Від двох виконаних замовлень на один номер телефону серед збережених замовлень.</p>
+        <h2>Популярність букетів</h2>
+        <p>Від початку обліку · {views} переглядів · {purchases} замовлень · конверсія {ratio(purchases,views)}</p>
+        <small>Один перегляд картки за відкриття сторінки. Час до продажу включає резерв. Скасовані резерви не враховуємо.</small>
+        <ul className="ko-order-cards">{reports.map(b=><li key={b.id}>
+          <strong>{b.description||'Букет'} · {b.price} грн · №{b.id.slice(0,8).toUpperCase()}</strong>
+          <p>Перегляди · {b.views||0}　Замовлення · {b.orders||0}　Конверсія · {ratio(b.orders||0,b.views||0)}</p>
+          <p>{b.sold?'До продажу · ':'Від додавання · '}{duration((b.sold||Date.now())-b.created)}</p>
+        </li>)}</ul></section>
       </dialog>
       <dialog ref={historyDialog} className="ko-stats-dialog ko-payment-dialog" aria-labelledby="ko-history-heading">
         <h2 id="ko-history-heading">Історія</h2>
@@ -849,6 +896,7 @@ export function AdminOrders() {
         <button type="button" disabled={busy} onClick={() => void run(async () => {
           const data = await api(undefined, true);
           setStats(data.stats);
+          setReports((data.bouquets||[]).sort((a:typeof reports[number],b:typeof reports[number])=>(b.orders||0)-(a.orders||0)||(b.views||0)-(a.views||0)));
           statistics.current?.showModal();
         })}>Статистика продажів</button>
       </div>
