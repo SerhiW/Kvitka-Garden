@@ -190,21 +190,59 @@ async function notifyTelegram(order: Order) {
   if (!token || order.stage !== 'new') return;
   try {
     const d = order.details;
-    const text = [
-      '🌷 Нове замовлення №' + order.order_number,
-      [d.method === 'delivery' ? '🚕 Доставка' : 'Самовивіз', d.date, d.time].filter(Boolean).join(' · '),
-      d.bouquet, d.orderTotal && 'Вартість букета: ' + d.orderTotal + ' грн',
-      'Замовник: ' + [d.name, d.phone].filter(Boolean).join(' · '),
-      d.method === 'delivery' && d.recipientType === 'other' && 'Отримувач: ' + [d.recipient, d.recipientPhone].filter(Boolean).join(' · '),
-      d.method === 'delivery' && (d.addressToConfirm === 'yes' ? 'Уточнити адресу в отримувача' : [d.address, d.addressExtra, d.mapPin].filter(Boolean).join(', ')),
-      d.cardChoice === 'yes' && 'Листівка: ' + (d.card || 'так'),
+    const number = order.order_number?.toString().padStart(4, '0') ?? order.id.slice(0, 8);
+    const header = '🌷 Замовлення №' + number + ' · ' + order.id.slice(0, 8);
+    const delivery = d.method === 'delivery';
+    const cost = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
+    const sum = d.orderTotal && (!delivery || d.deliveryFee) ? cost(d.orderTotal) + cost(d.deliveryFee || '0') : null;
+    const lines = [
+      order.created_at && 'Створено: ' + new Date(order.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' }),
+      [stages[order.stage], channels[order.channel], customerTypes[order.customer_type]].join(' · '),
+      '👤 Замовник: ' + [d.name, d.phone].filter(Boolean).join(' · '),
+      [delivery ? '🚕 Доставка' : 'Самовивіз', d.date?.split('-').reverse().join('.'), d.time].filter(Boolean).join(' · '),
+      d.recipientType === 'other' ? 'Отримувач: ' + [d.recipient, d.recipientPhone].filter(Boolean).join(' · ') : d.recipientType === 'self' && 'Отримує замовник',
+      delivery && d.addressToConfirm === 'yes' && 'Уточнити адресу в отримувача',
+      delivery && [d.address, d.addressExtra].filter(Boolean).join(', '), delivery && d.mapPin,
+      d.bouquet && '💐 Букет: ' + d.bouquet,
+      d.wishes && 'Побажання: ' + d.wishes,
+      d.budgetMin && 'Бюджет від ' + d.budgetMin + ' грн', d.budgetMax && 'Бюджет до ' + d.budgetMax + ' грн',
+      d.cardChoice === 'no' ? 'Без листівки' : (d.cardChoice === 'yes' || d.card) && '💌 Листівка: ' + (d.card || 'так'),
       d.comment && 'Коментар: ' + d.comment,
-    ].filter(Boolean).join('\n').slice(0, 4000);
-    const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(4500),
-      body: JSON.stringify({ chat_id: chat, text, protect_content: true, link_preview_options: { is_disabled: true } }),
-    });
-    if (!response.ok) console.error('Telegram delivery failed', response.status, order.order_number);
+      '💳 ' + payments[order.payment],
+      d.orderTotal && 'Вартість букета: ' + d.orderTotal + ' грн',
+      delivery && (d.deliveryFee ? 'Доставка: ' + d.deliveryFee + ' грн' : 'Вартість доставки не вказана'),
+      sum !== null && 'Разом: ' + sum / 100 + ' грн',
+      order.advance != null && 'Передоплата: ' + order.advance + ' грн',
+      sum !== null && 'До сплати: ' + (order.payment === 'paid' ? 0 : Math.max(0, sum - Math.round((order.advance ?? 0) * 100)) / 100) + ' грн',
+      d.internalNote && 'Внутрішня примітка: ' + d.internalNote,
+      d.consent === 'yes' && 'Згода на обробку даних: так',
+    ];
+    const send = async (method: string, body: FormData) => {
+      body.set('chat_id', chat);
+      body.set('protect_content', 'true');
+      const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
+        method: 'POST', body, signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) console.error('Telegram delivery failed', response.status, order.order_number);
+    };
+    const chunks = [header];
+    for (const line of lines) {
+      if (!line) continue;
+      if (chunks[chunks.length - 1].length + line.length > 3950) chunks.push(header + ' · продовження');
+      chunks[chunks.length - 1] += '\n' + line;
+    }
+    for (const text of chunks) {
+      const body = new FormData();
+      body.set('text', text);
+      body.set('link_preview_options', JSON.stringify({ is_disabled: true }));
+      await send('sendMessage', body);
+    }
+    if (d.bouquetPhoto?.startsWith('data:image/jpeg;base64,')) {
+      const photo = new FormData();
+      photo.set('caption', header);
+      photo.set('photo', new Blob([Uint8Array.from(Buffer.from(d.bouquetPhoto.split(',')[1], 'base64'))], { type: 'image/jpeg' }), 'bouquet.jpg');
+      await send('sendPhoto', photo);
+    }
   } catch { console.error('Telegram delivery unavailable', order.order_number); }
 }
 
