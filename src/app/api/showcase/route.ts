@@ -6,14 +6,14 @@ import {states} from '../../shelf';
 async function media(id:string,file?:File){
   const cloud=process.env.CLOUDINARY_CLOUD_NAME?.trim(),key=process.env.CLOUDINARY_API_KEY?.trim(),secret=process.env.CLOUDINARY_API_SECRET?.trim();
   if(!cloud||!key||!secret) throw Error('Missing configuration');
-  const fields={public_id:'kvitka/'+id,timestamp:String(Math.floor(Date.now()/1000))};
-  const signature=createHash('sha1').update('public_id='+fields.public_id+'&timestamp='+fields.timestamp+secret).digest('hex');
+  const fields={...(file?{asset_folder:'kvitka'}:{}),public_id:'kvitka/'+id,timestamp:String(Math.floor(Date.now()/1000))};
+  const signature=createHash('sha256').update((file?'asset_folder=kvitka&':'')+'public_id='+fields.public_id+'&timestamp='+fields.timestamp+secret).digest('hex');
   const body=new FormData();
   for(const [k,v] of Object.entries({...fields,signature,api_key:key})) body.set(k,v);
   if(file) body.set('file',file);
   const res=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/'+(file?'upload':'destroy'),{method:'POST',body});
   const data=await res.json();
-  if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');console.error('Upload rejection',reason.split(secret).join('…').split(key).join('…').replace(/[A-Za-z0-9_-]{9,}/g,'…').slice(0,160));throw Error('Cloudinary '+res.status+' '+(/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
+  if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');throw Error('Cloudinary '+res.status+' '+(/missing permissions/i.test(reason)?'permissions':/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
   return data.secure_url as string;
 }
 type Item=import('../../shelf').Bouquet & {gallery?:Record<string,string>};
