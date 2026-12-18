@@ -149,6 +149,23 @@ export async function GET(request: Request) {
 async function getOrders(request: Request) {
   try {
     if (!isAdmin(request)) return json({ error: 'Увійдіть у кабінет.' }, 401);
+    if (new URL(request.url).searchParams.get('telegramStatus') === '1') {
+      const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+      if (!token) return json({ configured: false });
+      try {
+        const call = async (method: string, data: Record<string, string | number>) => {
+          const r = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data), signal: AbortSignal.timeout(4000), cache: 'no-store',
+          });
+          if (!r.ok) throw new Error('Telegram unavailable');
+          return (await r.json()).result;
+        };
+        const me = await call('getMe', {});
+        const member = await call('getChatMember', { chat_id: orderChat, user_id: me.id });
+        return json({ configured: true, bot: me.username, membership: member.status });
+      } catch { return json({ configured: true, reachable: false }); }
+    }
     if (new URL(request.url).searchParams.get('stats') === '1') {
       return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()) });
     }
@@ -162,10 +179,12 @@ async function getOrders(request: Request) {
   }
 }
 
+const orderChat = '-4367358950';
+
 async function notifyTelegram(order: Order) {
-  const token = process.env.KVITKA_TELEGRAM_BOT_TOKEN?.trim();
-  const chat = process.env.KVITKA_TELEGRAM_CHAT_ID?.trim();
-  if (!token || !chat || order.stage !== 'new') return;
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chat = orderChat;
+  if (!token || order.stage !== 'new') return;
   try {
     const d = order.details;
     const text = [
