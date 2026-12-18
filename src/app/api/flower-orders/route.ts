@@ -162,6 +162,30 @@ async function getOrders(request: Request) {
   }
 }
 
+async function notifyTelegram(order: Order) {
+  const token = process.env.KVITKA_TELEGRAM_BOT_TOKEN?.trim();
+  const chat = process.env.KVITKA_TELEGRAM_CHAT_ID?.trim();
+  if (!token || !chat || order.stage !== 'new') return;
+  try {
+    const d = order.details;
+    const text = [
+      '🌷 Нове замовлення №' + order.order_number,
+      [d.method === 'delivery' ? '🚕 Доставка' : 'Самовивіз', d.date, d.time].filter(Boolean).join(' · '),
+      d.bouquet, d.orderTotal && 'Вартість букета: ' + d.orderTotal + ' грн',
+      'Замовник: ' + [d.name, d.phone].filter(Boolean).join(' · '),
+      d.method === 'delivery' && d.recipientType === 'other' && 'Отримувач: ' + [d.recipient, d.recipientPhone].filter(Boolean).join(' · '),
+      d.method === 'delivery' && (d.addressToConfirm === 'yes' ? 'Уточнити адресу в отримувача' : [d.address, d.addressExtra, d.mapPin].filter(Boolean).join(', ')),
+      d.cardChoice === 'yes' && 'Листівка: ' + (d.card || 'так'),
+      d.comment && 'Коментар: ' + d.comment,
+    ].filter(Boolean).join('\n').slice(0, 4000);
+    const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(4500),
+      body: JSON.stringify({ chat_id: chat, text, protect_content: true, link_preview_options: { is_disabled: true } }),
+    });
+    if (!response.ok) console.error('Telegram delivery failed', response.status, order.order_number);
+  } catch { console.error('Telegram delivery unavailable', order.order_number); }
+}
+
 export async function POST(request: Request) {
   return withFirestoreIdentity(request, () => updateOrders(request));
 }
@@ -228,11 +252,12 @@ async function updateOrders(request: Request) {
           ? await firestoreUpdate(draft.id, draft.revision, order => order.stage === 'draft' && order.share_token === token, update)
           : (await database<Order[]>(draftQuery + '&revision=eq.' + draft.revision, 'PATCH', update))[0];
         if (!updated) return json({ error: 'Посилання недійсне або замовлення вже надіслано.' }, 409);
+        await notifyTelegram(updated);
       } else {
         if (typeof id !== 'string' || !uuid.test(id)) return badRequest();
         const input = { id, details, channel: body.channel === 'instagram' ? 'instagram' : 'website' } as const;
-        if (useFirestore) await firestoreCreate(input);
-        else await database('flower_orders?on_conflict=id', 'POST', input).catch(error => {
+        if (useFirestore) await firestoreCreate(input, notifyTelegram);
+        else await database<Order[]>('flower_orders?on_conflict=id', 'POST', input).then(rows => rows[0] && notifyTelegram(rows[0])).catch(error => {
           if (!(error instanceof Error) || error.message !== 'Storage status 409') throw error;
         });
       }
@@ -259,6 +284,7 @@ async function updateOrders(request: Request) {
       };
       const order = useFirestore ? await firestoreCreate({ ...input, id: randomUUID() }) :
         (await database<Order[]>('flower_orders', 'POST', input))[0];
+      if (!draft) await notifyTelegram(order);
       return json({ order });
     }
     if (typeof id !== 'string' || !uuid.test(id) || !Number.isSafeInteger(revision) || revision < 0) return badRequest();
