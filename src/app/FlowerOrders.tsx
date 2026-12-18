@@ -559,8 +559,9 @@ export function AdminOrders() {
   const dirty = Boolean(selected && snapshot !== baseline);
   const booked = orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled');
   const deliveries = booked.filter(({ stage, details }) => stage !== 'completed' &&
-    details.method === 'delivery' && details.date === today)
-    .sort((a, b) => (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
+    details.method === 'delivery' && details.date && filter.includes(details.date))
+    .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
+      (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
   const shown = orders.filter(order => order.id === selected?.id ||
     (order.details.date ? filter.includes(order.details.date) : undated))
     .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
@@ -755,15 +756,15 @@ export function AdminOrders() {
         </label>}
       </section>
       <section className="ko-panel">
-        <h2>Доставки сьогодні · {deliveries.length}</h2>
-        {!deliveries.length && <p>На сьогодні немає невиконаних доставок.</p>}
+        <h2>{filter.length === 1 ? 'Доставки на ' + displayDate(filter[0]) : 'Доставки за вибраними датами'} · {deliveries.length}</h2>
+        {!deliveries.length && <p>{filter.length ? 'Невиконаних доставок немає.' : 'Виберіть дати в календарі.'}</p>}
         <ul className="ko-order-cards">
           {deliveries.map(order => {
             const d = order.details;
             const other = d.recipientType === 'other';
             const phone = other ? d.recipientPhone : d.phone;
             return <li key={order.id}>
-              <strong>{d.time || 'Час не вказано'} · №{orderNumber(order)}</strong>
+              <strong>{filter.length > 1 && d.date && displayDate(d.date) + ' · '}{d.time || 'Час не вказано'} · №{orderNumber(order)}</strong>
               <p>{d.addressToConfirm === 'yes' ? addressConfirmation : [d.address, d.addressExtra].filter(Boolean).join(', ') || 'Адресу не вказано'}</p>
               <p>{(other ? d.recipient : d.name) || 'Отримувач'}{phone && <> · <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a></>}</p>
               <div className="ko-actions">
