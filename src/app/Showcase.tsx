@@ -1,6 +1,18 @@
 'use client';
 import {useState,useEffect,useRef} from 'react';
 import Link from 'next/link';
+import {createPortal} from 'react-dom';
+function Purchase({label}:{label:string}){
+ const ref=useRef<HTMLDialogElement>(null);
+ const [open,setOpen]=useState(false);
+ useEffect(()=>{if(open){ref.current?.showModal();const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=old}}},[open]);
+ const url='https://orders.kvitka.lviv.ua/order?bouquet='+encodeURIComponent(label);
+ return <><button type="button" aria-haspopup="dialog" className="buy-now" style={{display:'flex',justifyContent:'center',alignItems:'center',gap:14,width:'100%',minHeight:52,borderRadius:12,background:'#556b2f',color:'white',fontSize:17,fontWeight:600,cursor:'pointer'}} onClick={()=>setOpen(true)}>Придбати <span aria-hidden="true">→</span></button>
+ {open&&createPortal(<dialog className="k-checkout" ref={ref} onClose={()=>setOpen(false)} aria-label="Оформлення замовлення">
+ <style>{'.k-checkout{margin:auto;background:#f7f5ef;width:min(760px,96vw);height:94dvh;max-width:100vw;max-height:100dvh;padding:0;border:none;border-radius:20px;overflow:hidden}.k-checkout::backdrop{background:#182013a6}.k-checkout iframe{border:none;width:100%;height:calc(100% - 52px)}@media(max-width:600px){.k-checkout{width:100%;height:97dvh;border-radius:20px 20px 0 0;margin:auto auto 0}}'}</style>
+ <button type="button" style={{height:52,width:'100%',textAlign:'left',padding:'0 20px',color:'#415425',fontWeight:600,borderBottom:'1px solid #dedfd3',cursor:'pointer'}} onClick={()=>ref.current?.close()}>← До букетів <span style={{float:'right',fontSize:22}} aria-hidden="true">×</span></button>
+ <iframe title="Оформлення замовлення" allow="clipboard-write" src={url}/></dialog>,document.body)}</>
+}
 type Bouquet={id:string;price:number;description:string;photo:string;gallery?:Record<string,string>};
 function Product({b,first}:{b:Bouquet;first:boolean}){
  const pics=Object.values(b.gallery||{cover:b.photo});
@@ -18,7 +30,7 @@ function Product({b,first}:{b:Bouquet;first:boolean}){
  <div className="choice"><span className="available">У наявності</span>
  {b.description&&<p>{b.description}</p>}
  <strong>{b.price.toLocaleString('uk-UA')} грн</strong>
- <a href={'https://orders.kvitka.lviv.ua/order?bouquet='+encodeURIComponent(label)} target="_blank" rel="noopener noreferrer">Придбати <span aria-hidden="true">→</span></a></div>
+ <Purchase label={label}/></div>
  <dialog ref={dialog} aria-label="Фото букета" onKeyDown={e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}}>
  <img {...swipe} src={pics[n]} alt={alt} loading="lazy"/><button className="close" aria-label="Закрити" onClick={()=>dialog.current?.close()}>×</button>
  {pics.length>1&&<div><button aria-label="Попереднє фото" onClick={()=>step(-1)}>‹</button>{n+1} / {pics.length}<button aria-label="Наступне фото" onClick={()=>step(1)}>›</button></div>}</dialog>
@@ -59,7 +71,7 @@ export default function Showcase({compact=false}){
           {b.gallery&&Object.keys(b.gallery).length>1&&<small>Гортайте фото · {Object.keys(b.gallery).length}</small>}
           <p className="text-xl">{b.price} грн</p>
           <p className="break-words">{b.description}</p>
-          <a className="inline-block rounded-full bg-[#384630] px-5 py-3 text-white" href={'https://orders.kvitka.lviv.ua/order?bouquet='+encodeURIComponent(label)} target="_blank" rel="noopener noreferrer">Придбати</a>
+          <Purchase label={label}/>
         </article>;
       })}
     </div>
