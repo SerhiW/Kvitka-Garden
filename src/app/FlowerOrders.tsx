@@ -558,6 +558,9 @@ export function AdminOrders() {
   const snapshot = JSON.stringify(selected);
   const dirty = Boolean(selected && snapshot !== baseline);
   const booked = orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled');
+  const deliveries = booked.filter(({ stage, details }) => stage !== 'completed' &&
+    details.method === 'delivery' && details.date === today)
+    .sort((a, b) => (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
   const shown = orders.filter(order => order.id === selected?.id ||
     (order.details.date ? filter.includes(order.details.date) : undated))
     .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
@@ -672,7 +675,7 @@ export function AdminOrders() {
 
   function changeOrder(order: Order, action: 'complete' | 'delete') {
     if (dirty || busy) return;
-    if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди? Його також буде вилучено зі статистики.')) return;
+    if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди? Його буде вилучено зі статистики, а наступні номери зменшаться на один.')) return;
     void run(async () => {
       await api({ action, id: order.id, revision: order.revision });
       if (selected?.id === order.id) setSelected(null);
@@ -750,6 +753,26 @@ export function AdminOrders() {
         {orders.some(order => !order.details.date) && <label className="ko-check">
           <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
         </label>}
+      </section>
+      <section className="ko-panel">
+        <h2>Доставки сьогодні · {deliveries.length}</h2>
+        {!deliveries.length && <p>На сьогодні немає невиконаних доставок.</p>}
+        <ul className="ko-order-cards">
+          {deliveries.map(order => {
+            const d = order.details;
+            const other = d.recipientType === 'other';
+            const phone = other ? d.recipientPhone : d.phone;
+            return <li key={order.id}>
+              <strong>{d.time || 'Час не вказано'} · №{orderNumber(order)}</strong>
+              <p>{d.addressToConfirm === 'yes' ? addressConfirmation : [d.address, d.addressExtra].filter(Boolean).join(', ') || 'Адресу не вказано'}</p>
+              <p>{(other ? d.recipient : d.name) || 'Отримувач'}{phone && <> · <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a></>}</p>
+              <div className="ko-actions">
+                <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={() => open(order)}>Деталі</button>
+                {d.mapPin?.startsWith('https://') && <a href={d.mapPin} target="_blank" rel="noopener noreferrer">На карті</a>}
+              </div>
+            </li>;
+          })}
+        </ul>
       </section>
       <section className="ko-panel">
         <h2>{filter.length === 1 ? 'Замовлення на ' + displayDate(filter[0]) : 'Замовлення за вибраними датами'} · {shown.length}</h2>
