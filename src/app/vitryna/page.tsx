@@ -2,7 +2,7 @@
 import '../flower-orders.css';
 import {useState,useEffect,useRef} from 'react';
 import type {Bouquet} from '../shelf';
-type Item=Bouquet & {gallery?:Record<string,string>};
+type Item=Bouquet & {owner?:string;reservedAt?:number;gallery?:Record<string,string>};
 async function compress(file:File){
  const img=new Image(),url=URL.createObjectURL(file);
  try{img.src=url;await img.decode();const canvas=document.createElement('canvas');
@@ -77,5 +77,6 @@ export default function Page(){
  return <article key={b.id} className="ko-panel"><div className="flex overflow-x-auto snap-x snap-mandatory">{Object.values(b.gallery||{a:b.photo}).map((url,i)=><img key={url} className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
  <p className="mt-3">{b.status}</p><h2>{b.price} грн</h2><p>{b.description}</p>
  <details className="my-3"><summary className="cursor-pointer">Редагувати фото й ціну</summary>{form(b)}</details>
- <div className="flex flex-wrap gap-2"><button disabled={busy} style={{background:'#387044',color:'white'}} onClick={()=>act()}>{b.status==='В наявності'?'Зарезервувати':'Повернути на вітрину'}</button><button disabled={busy} onClick={()=>{if(confirm('Букет продано? Фото буде видалено через 7 днів.')){const data=new FormData();data.set('status','Продано');void send(data,b)}}}>Продано</button><button disabled={busy} style={{background:'#b53835',color:'white'}} onClick={()=>act(true)}>Видалити</button></div></article>})}</div></>:<p>Завантаження…</p>}</main>
+ {b.status==='Резерв'&&<p>Автоматично «Продано» · {new Date((b.reservedAt??b.changed)+432000000).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'})}</p>}
+ {b.owner?<a className="underline" href={'/admin?order='+b.owner+'&do=details'}>Відкрити замовлення для завершення або скасування →</a>:<div className="flex flex-wrap gap-2"><button disabled={busy} style={{background:'#387044',color:'white'}} onClick={()=>act()}>{b.status==='В наявності'?'Зарезервувати':'Повернути на вітрину'}</button><button disabled={busy} onClick={()=>{if(confirm('Букет продано? Фото буде видалено через 7 днів.')){const data=new FormData();data.set('status','Продано');void send(data,b)}}}>Продано</button><button disabled={busy} style={{background:'#b53835',color:'white'}} onClick={()=>act(true)}>Видалити</button></div>}</article>})}</div></>:<p>Завантаження…</p>}</main>
 }
