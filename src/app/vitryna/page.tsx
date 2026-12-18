@@ -25,7 +25,7 @@ export default function Page(){
  if(f.has('price')){const count=files.length+(b?Object.keys(b.gallery||{a:1}).length:0)-f.getAll('remove').length;if(count<1||count>6){say('Залиште від 1 до 6 фото.');return}}
  for(const file of files){try{f.append('photo',await compress(file),'bouquet.jpg')}catch{say('Не вдалося стиснути фото. Виберіть JPEG або PNG.');return}}
  const res=await fetch('/api/showcase',{method:'POST',headers:{'x-showcase':'1'},body:f});
- if(!res.ok){const info=await res.json().catch(()=>({}));say(res.status===403?'Увійдіть повторно':res.status===409?'Букет змінився. Оновіть сторінку.':res.status===413?'Фото завеликі':res.status===400?'Перевірте ціну й кількість фото.':'Помилка збереження · '+(info.error||res.status));if(res.status===403)auth(true);return}
+ if(!res.ok){const info=await res.json().catch(()=>({}));say(res.status===403?'Увійдіть повторно':res.status===409?'Букет змінився. Оновіть сторінку.':res.status===413?'Фото завеликі':res.status===400?'Перевірте ціну й кількість фото.':info.error==='Cloudinary 403 permissions'?'Cloudinary заборонив додавати фото. Перевірте права ключа Kvitka Showcase.':'Помилка збереження · '+(info.error||res.status));if(res.status===403)auth(true);return}
  say('Збережено');if(!b)bump(x=>x+1);await load();
  }catch{say('Перевірте зв’язок і оновіть сторінку перед повтором.')}finally{lock(false)}}
  function form(b?:Item){return <form key={b?.changed||version} onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget),b)}}>
@@ -39,7 +39,6 @@ export default function Page(){
  {msg&&<p role="status" className="sticky top-0 z-10 rounded-xl bg-[#faf5eb] p-3">{msg}</p>}
  {login?<form className="ko-panel" onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget))}}><label>Ключ доступу<input type="password" name="password" autoComplete="current-password" required/></label><button disabled={busy}>Увійти</button></form>:list?<>
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
- <button disabled={busy} onClick={async()=>{const f=new FormData();f.set('hidden','on');f.set('description','Тест Kvitka · приховано');f.set('price','1');for(const path of ['/opengraph-image.jpg','/order/opengraph-image.jpg']){const response=await fetch(path);if(!response.ok){say('Перевірте зображення');return}f.append('photo',await response.blob(),'test.jpg')}void send(f)}}>Перевірити 2 фото приховано</button>
  <details className="ko-panel" open={!list.length}><summary className="cursor-pointer">Додати букет</summary><p className="my-3 text-sm">Виберіть фото з галереї. На сайт підуть стиснені копії.</p>{form()}</details>
  <div className="grid gap-4 sm:grid-cols-2">{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено через 7 днів.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
