@@ -316,7 +316,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     </header>
     {saved ? <section className="ko-order-success" role="status">
       <h1>Замовлення отримали.</h1>
-      <p className="mt-3 text-[var(--order-muted)]">Ти сьогодні молодець. Усе вийшло!</p>
+      <p className="mt-3 text-[var(--order-muted)]">Усе вийшло! Ти сьогодні молодець.</p>
       <picture className="ko-order-success-art">
         <source media="(prefers-reduced-motion: reduce)" srcSet="/kvitka-thank-you.webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -326,11 +326,11 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
       <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
           {details.bouquet && <section>
-            <h2>Обраний букет</h2>
-            {details.bouquet.startsWith('Вітрина №') ? <><p>Вартість букета — {details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] || 'уточніть у флориста'}</p></> : <p>{details.bouquet}</p>}
+            <h2>Вартість букету</h2>
+            {details.bouquet.startsWith('Вітрина №') ? <><p>{details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] || 'уточніть у флориста'}</p></> : <p>{details.bouquet}</p>}
             {details.bouquetPhoto && <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={details.bouquetPhoto} alt="Обраний букет" width={180} />
+              <img src={details.bouquetPhoto} alt="Фото букета" width={180} />
             </>}
           </section>}
           {!details.bouquet && details.bouquetPhoto && <>
@@ -357,11 +357,11 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
           } />
           {details.method === 'delivery' && <section>
             <h2>Умови доставки</h2>
-            <p><b>Винники, Лисиничі, Підбірці та Тракт Глинянський</b><br />
+            <p><b>📍 м. Винники, с. Лисиничі, с. Підбірці та Тракт Глинянський</b><br />
               Від 1 000 грн — доставка безкоштовна.<br />
               До 1 000 грн — вартість доставки 200 грн.</p>
-            <p><b>Інші райони Львова</b> — доставка службою таксі за її тарифами.</p>
-            <p><b>Час доставки</b> у формі є орієнтовним. Доставка на конкретну годину можлива лише за попередньою домовленістю та за наявності такої можливості.</p>
+            <p><b>🚕 Інші райони Львова</b> — доставка службою таксі за її тарифами.</p>
+            <p><b>🕒 Час доставки</b> у формі є орієнтовним. Доставка на конкретну годину можлива лише за попередньою домовленістю та за наявності такої можливості.</p>
           </section>}
           <OrderCardFields details={details} change={change} />
           <section>
