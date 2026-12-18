@@ -366,6 +366,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
           <OrderCardFields details={details} change={change} />
           <section>
             <h2>Реквізити для оплати</h2>
+            {details.method === 'delivery' && <p className="ko-form-note">Якщо потрібна доставка, перед оплатою уточніть, будь ласка, її вартість з нами в чаті.</p>}
             {bankAccount ? <div className="ko-bank">
               <div><strong>ФОП Бабій Сергій Петрович</strong>
                 <p>IBAN <span>{bankAccount}</span></p></div>
