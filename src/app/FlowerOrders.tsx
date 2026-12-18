@@ -161,7 +161,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
           {availableMinutes.map(value => <option key={value}>{value}</option>)}
         </select></label>
       </div>
-      {delivery && <p>Доставку на точний час узгоджуємо заздалегідь. Якщо це неможливо, доставимо якомога ближче до бажаного часу.</p>}
+      {delivery && allowPast && <p>Доставку на точний час узгоджуємо заздалегідь. Якщо це неможливо, доставимо якомога ближче до бажаного часу.</p>}
     </section>
   </>;
 }
@@ -327,7 +327,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
         <fieldset disabled={busy || blocked}>
           {details.bouquet && <section>
             <h2>Обраний букет</h2>
-            {details.bouquet.startsWith('Вітрина №') ? <><p>Вартість букета — {details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] || 'уточніть у флориста'}</p><p className="mt-3 text-sm">Можливість і вартість доставки потрібно уточнити окремо.</p></> : <p>{details.bouquet}</p>}
+            {details.bouquet.startsWith('Вітрина №') ? <><p>Вартість букета — {details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] || 'уточніть у флориста'}</p></> : <p>{details.bouquet}</p>}
             {details.bouquetPhoto && <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={details.bouquetPhoto} alt="Обраний букет" width={180} />
@@ -355,6 +355,17 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               Увімкнути автозаповнення
             </button>
           } />
+          {details.method === 'delivery' && <aside aria-label="Умови доставки" style={{
+            background: '#f6f6ef', color: '#46543b', borderRadius: 16, padding: '16px 20px',
+            fontSize: 14, lineHeight: 1.55, display: 'grid', gap: 9,
+          }}>
+            <strong>Зверніть увагу!</strong>
+            <div><b>Винники, Лисиничі, Підбірці та Тракт Глинянський</b><br />
+              Від 1 000 грн — доставка безкоштовна.<br />
+              До 1 000 грн — вартість доставки 200 грн.</div>
+            <div><b>Інші райони Львова</b> — доставка службою таксі за її тарифами.</div>
+            <div><b>Час доставки</b> у формі є орієнтовним. Доставка на конкретну годину можлива лише за попередньою домовленістю та за наявності такої можливості.</div>
+          </aside>}
           <OrderCardFields details={details} change={change} />
           <section>
             <h2>Реквізити для оплати</h2>
