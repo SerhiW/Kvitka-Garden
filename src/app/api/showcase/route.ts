@@ -4,7 +4,7 @@ export async function GET(request: Request) {
   if (cleanup && (!secret || request.headers.get('authorization') !== 'Bearer '+secret)) return new Response(null,{status:403});
   try {
     const response = await fetch('https://orders.kvitka.lviv.ua/api/showcase'+(cleanup?'?cleanup=1':''), {
-      headers: cleanup ? {Authorization:'Bearer '+secret} : {}, redirect:'error', cache:'no-store', signal:AbortSignal.timeout(cleanup?50000:8000)
+      headers: cleanup ? {Authorization:'Bearer '+process.env.KVITKA_SHOWCASE_CLEANUP} : {}, redirect:'error', cache:'no-store', signal:AbortSignal.timeout(cleanup?50000:8000)
     });
     if (!response.ok) throw Error();
     const data = await response.json();
