@@ -14,9 +14,11 @@ async function compress(file:File){
  }}finally{URL.revokeObjectURL(url)}throw Error('Фото завелике');
 }
 function Photos({edit}:{edit:boolean}){
- const [files,update]=useState<{file:File,url:string}[]>([]);
+ const [files,update]=useState<{file:File,url:string,camera:boolean}[]>([]);
  const [error,note]=useState('');
- function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,url:URL.createObjectURL(file)}))])}
+ function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
+ async function share(file:File,url:string){try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e instanceof Error&&e.name==='AbortError')return}download(file,url)}
+ function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';const camera=input.hasAttribute('capture');if(camera)for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
  return <div className="mb-4">
  <label style={{display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
  {files.length>0&&!edit&&<img className="absolute inset-0 h-full w-full object-cover" src={files[0].url} alt="Попередній перегляд"/>}
@@ -24,6 +26,7 @@ function Photos({edit}:{edit:boolean}){
  <input aria-label="Зробити фото" style={{position:'absolute',inset:0,height:'100%',opacity:0,cursor:'pointer'}} type="file" accept="image/*" capture="environment" onChange={e=>add(e.currentTarget)}/></label>
  <label style={{position:'relative',cursor:'pointer',textAlign:'center',padding:12,border:'1px solid #bcb4a6',borderRadius:10}}>Завантажити з галереї<input aria-label="Завантажити з галереї" style={{position:'absolute',inset:0,height:'100%',opacity:0,cursor:'pointer'}} type="file" multiple accept="image/*" onChange={e=>add(e.currentTarget)}/></label>
  <div className="flex flex-wrap gap-2">{files.map((item,i)=><button type="button" key={item.url} aria-label={'Прибрати фото '+(i+1)} style={{padding:0,position:'relative'}} onClick={()=>{URL.revokeObjectURL(item.url);update(files.filter(f=>f!==item))}}><img src={item.url} alt="" className="h-16 w-16 rounded-lg object-cover"/><span className="absolute right-0 top-0 bg-black/60 px-1 text-white">×</span></button>)}</div>
+ {files.some(item=>item.camera)&&<div className="my-3 space-y-2"><p className="text-sm">Для оригіналу запитано завантаження на телефон. Щоб додати його до галереї, виберіть «Зберегти зображення» в меню поширення. На вітрину піде лише стиснена копія.</p>{files.map(({camera,file,url},i)=>camera&&<div key={url} className="flex flex-wrap gap-2"><button type="button" onClick={()=>void share(file,url)}>Зберегти фото {i+1} у галерею</button><button type="button" onClick={()=>download(file,url)}>Завантажити оригінал</button></div>)}</div>}
  <small>{error||'До 6 фото'}</small>
  <input type="file" multiple hidden name="photo" ref={el=>{if(el){const dt=new DataTransfer();files.forEach(x=>dt.items.add(x.file));el.files=dt.files}}}/></div>
 }
