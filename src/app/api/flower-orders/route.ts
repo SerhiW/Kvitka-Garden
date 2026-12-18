@@ -158,12 +158,15 @@ async function getOrders(request: Request) {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data), signal: AbortSignal.timeout(4000), cache: 'no-store',
           });
-          if (!r.ok) throw new Error('Telegram unavailable');
+          if (!r.ok) return { failed: r.status };
           return (await r.json()).result;
         };
         const me = await call('getMe', {});
+        if (me.failed) return json({ step: 'getMe', status: me.failed });
+        const group = await call('getChat', { chat_id: orderChat });
+        if (group.failed) return json({ step: 'getChat', status: group.failed, bot: me.username });
         const member = await call('getChatMember', { chat_id: orderChat, user_id: me.id });
-        return json({ configured: true, bot: me.username, membership: member.status });
+        return json({ configured: true, bot: me.username, group: group.title, membership: member.status, status: member.failed });
       } catch { return json({ configured: true, reachable: false }); }
     }
     if (new URL(request.url).searchParams.get('stats') === '1') {
@@ -179,7 +182,7 @@ async function getOrders(request: Request) {
   }
 }
 
-const orderChat = '-4367358950';
+const orderChat = '-1004367358950';
 
 async function notifyTelegram(order: Order) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
