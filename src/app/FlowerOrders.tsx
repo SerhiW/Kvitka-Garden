@@ -846,16 +846,20 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
         </label>}
       </section>
-      <section className="ko-panel" style={{ backgroundColor: '#faf0e2', borderColor: '#e7d5bb' }}>
+      <section className="ko-dated-orders" style={{margin:'1.5rem 0'}}>
         <h2>{filter.length === 1 ? 'Замовлення на ' + displayDate(filter[0]) : 'Замовлення за вибраними датами'} · {shown.length}</h2>
         {shown.length === 0 && <p>{filter.length ? 'Замовлень немає.' : 'Виберіть дати в календарі.'}</p>}
-        <ul className="ko-order-cards">
+        <ul className="ko-order-cards" style={{gap:'1.1rem',gridTemplateColumns:'minmax(0,1fr)',listStyle:'none',padding:0}}>
           {shown.map(order => {
             const d = order.details;
             const other = d.recipientType === 'other';
             const phone = other ? d.recipientPhone : d.phone;
-            return <li key={order.id}>
-            <strong>{order.details.date ? displayDate(order.details.date) : 'Без дати'} · {order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
+            return <li key={order.id} style={{background:'#fff',border:'1px solid #c9cabe',borderRadius:16,padding:'clamp(14px,3vw,20px)',boxShadow:'0 3px 8px #263b2a0e',overflowWrap:'anywhere'}}>
+            <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'4px 12px',marginBottom:10,paddingBottom:9,borderBottom:'1px solid #e6e7df',fontVariantNumeric:'tabular-nums'}}>
+              <strong style={{fontSize:'1.23rem'}}>{d.time || 'Без часу'}</strong>
+              <span style={{fontSize:14,color:'#61695d'}}>{d.date ? displayDate(d.date) : 'Без дати'}</span>
+              <strong style={{marginLeft:'auto'}}>№{orderNumber(order)}</strong>
+            </div>
             <p>{order.stage==='confirmed'&&'✓ Підтверджено · '}{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
             {d.method === 'delivery' && order.stage !== 'completed' && order.stage !== 'cancelled' && order.stage !== 'draft' && <div style={{marginBottom:10}}>
@@ -863,7 +867,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
               <p>{(other ? d.recipient : d.name) || 'Отримувач'}{phone && <> · <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a></>}</p>
                 {d.mapPin?.startsWith('https://') && <a href={d.mapPin} target="_blank" rel="noopener noreferrer">На карті</a>}
             </div>}
-            <div className="ko-actions">
+            <div className="ko-actions" style={{marginBottom:0}}>
               <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={() => open(order)}>Деталі</button>
               <button type="button" onClick={() => setReceipt({ ...order })}>Друк</button>
               <button type="button" className={'ko-payment-' + order.payment}
