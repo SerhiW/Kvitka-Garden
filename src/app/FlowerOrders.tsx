@@ -1,5 +1,6 @@
 'use client';
 
+import { flushSync } from 'react-dom';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
@@ -538,16 +539,8 @@ export function AdminOrders() { return <StaffOrders/>; }
 export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const mobile=Boolean(inventory);
   const [tab,chooseTab]=useState(0);
-  const [stockMounted,mountStock]=useState(false);
-  const [stockCount,countStock]=useState<number|null>(null);
-  const [focusList,focusOn]=useState('');
-  useEffect(()=>{
-    if(!mobile)return;
-    function recover(){if(document.visibilityState==='visible'&&!document.querySelector('dialog[open]')&&Date.now()-last>180000){last=Date.now();setTick(v=>v+1)}}
-    let last=Date.now();document.addEventListener('visibilitychange',recover);
-    return ()=>document.removeEventListener('visibilitychange',recover);
-  },[mobile]);
-  const [tick,setTick]=useState(0);
+  const stockPanel=useRef<HTMLDivElement>(null);
+  const [cameraReady,readyCamera]=useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<Daily[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
@@ -601,26 +594,22 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     void run(async()=>{await api({action,id,revision:o.revision});await refresh();setNotice('Замовлення №'+orderNumber(o)+(action==='confirm'?' підтверджено.':' виконано.'))});
   },[authenticated,busy,orders]);
   useEffect(()=>{
-    if(!authenticated||!mobile||tab!==0)return;
-    let live=true;
-    fetch('/api/showcase',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(items=>{if(live)countStock(Array.isArray(items)?items.length:null)}).catch(()=>{if(live)countStock(null)});
-    if(tick)api().then(data=>{if(live)setOrders(data.orders)}).catch(()=>{if(live)setError('Оновіть дані або увійдіть повторно.')});
-    return ()=>{live=false};
-  },[authenticated,tab,mobile,tick]);
-  const liveOrders=booked.filter(o=>o.stage!=='completed');
-  const daily=liveOrders.filter(o=>o.details.date===today);
-  const pending=liveOrders.filter(o=>o.stage==='new');
-  const unpaid=liveOrders.filter(o=>o.payment!=='paid');
-  const dispatch=daily.filter(o=>o.details.method==='delivery');
-  const schedule=(focusList==='new'?pending:focusList==='due'?unpaid:focusList==='delivery'?dispatch:daily).slice().sort((a,b)=>((a.details.date||'9999')+(a.details.time||'99')).localeCompare((b.details.date||'9999')+(b.details.time||'99')));
+    const panel=stockPanel.current;
+    if(!mobile||!authenticated||!panel)return;
+    const sync=()=>readyCamera(Boolean(panel.querySelector('[data-new-camera]')));
+    const observer=new MutationObserver(sync);
+    observer.observe(panel,{childList:true,subtree:true});sync();
+    return ()=>observer.disconnect();
+  },[authenticated,mobile]);
   function navigate(i:number){
-    if(i===2){startOrder();return}
-    if(i===3)mountStock(true);
-    if(i===0){setTick(v=>v+1);focusOn('')}
-    chooseTab(i);window.scrollTo(0,0);
+    chooseTab(i);setNotice('');setError('');window.scrollTo(0,0);
+    if(i===1)void run(refresh);
   }
-  const navigation=['Головна','Календар','Створити','Вітрина','Меню'];
-  const paths=['M3 10L12 3L21 10V21H15V14H9V21H3Z','M4 5H20V21H4Z M4 10H20 M8 3V7 M16 3V7 M8 14H10 M14 14H16 M8 17H10','M12 4V20 M4 12H20','M12 21V13 M12 20Q5 20 4 15Q11 15 12 20 M12 18Q14 14 20 14Q18 19 12 18 M12 13Q5 13 5 4L9 6L12 2L15 6L19 4Q19 13 12 13Z','M4 6H20 M4 12H20 M4 18H20'];
+  function quickPhoto(){
+    const capture=stockPanel.current?.querySelector<HTMLButtonElement>('[data-new-camera]');
+    flushSync(()=>navigate(3));
+    if(capture){capture.scrollIntoView({block:'center'});capture.click()}
+  }
   async function refresh() {
     const data = await api();
     setOrders(data.orders);
@@ -750,6 +739,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       const { order } = await api({ action: 'create', draft, details: entry.details }) as { order: Order };
       updateEntry(null);
       newOrderDialog.current?.close();
+      if(mobile)chooseTab(1);
       if (order.share_token) setLink(share(order.share_token));
       if (order.details.date) setFilter(dates => dates.includes(order.details.date!) ? dates : [...dates, order.details.date!]);
       else setUndated(true);
@@ -781,29 +771,35 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         required onChange={event => setPassword(event.target.value)} /></label>
       <button disabled={busy}>Увійти</button>
     </form> : <>
-      {alerts.length>0&&<section className="ko-panel" role="status"><h2>Telegram · немає підтвердження надсилання</h2>
+      {(!mobile||tab===1)&&alerts.length>0&&<section className="ko-panel" role="status"><h2>Telegram · немає підтвердження надсилання</h2>
         {alerts.map((o:Order & {notification?:string})=><div key={o.id} className="ko-actions">
           <span>№{orderNumber(o)} · {o.notification==='pending'?'Очікуємо відповідь':'Помилка надсилання'}</span>
           <button type="button" disabled={busy||dirty} onClick={()=>{if(window.confirm('Надіслати ще раз? Якщо повідомлення вже надійшло, з’явиться дублікат.'))void run(async()=>{await api({action:'retryTelegram',id:o.id});await refresh()})}}>Повторити</button>
         </div>)}</section>}
       {mobile&&<>
-        <nav aria-label="Робочі розділи" className="kg-dock">{navigation.map((name,i)=><button key={name} aria-current={tab===i?'page':undefined} disabled={busy||dirty} onClick={()=>navigate(i)}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[i]}/></svg>{name}</button>)}</nav>
-        {tab===0&&<div className="kg-home">
-          <div className="kg-hero"><small>СЬОГОДНІ · {displayDate(today)}</small><h2>Робочий день</h2>
-            <button onClick={()=>navigate(3)}>Букети в наявності · {stockCount??'…'}　→</button></div>
-          <div className="kg-metrics">{[['','На сьогодні',daily.length],['delivery','Доставки сьогодні',dispatch.length],['new','Усі нові',pending.length],['due','Очікують оплати',unpaid.length]].map(([key,title,count])=><button key={key} aria-pressed={focusList===key} onClick={()=>focusOn(String(key))}><strong>{count}</strong>{title}</button>)}</div>
-          <div className="kg-row"><h2>{focusList==='new'?'Нові замовлення':focusList==='due'?'До оплати':focusList==='delivery'?'Доставки сьогодні':'План на сьогодні'}</h2><button disabled={busy} onClick={()=>setTick(n=>n+1)}>Оновити</button></div>
-          {!schedule.length&&<p className="ko-panel">У цьому списку немає замовлень.</p>}
-          {schedule.map(o=><button className="kg-job" key={o.id} onClick={()=>open(o)}><strong>{o.details.time||'—'}<small>{o.details.date?displayDate(o.details.date):'Без дати'}</small></strong><span>{o.details.name||'Замовник'} · №{orderNumber(o)}<small>{o.details.method==='delivery'?'Доставка':'Самовивіз'} · {payments[o.payment]}</small></span>›</button>)}
-        </div>}
-        {stockMounted&&<div hidden={tab!==3} className="kg-stock">{inventory}</div>}
-        {tab===4&&<section className="ko-panel kg-links"><h2>Швидкий доступ</h2>
-          <a href="/order" target="_blank" rel="noopener">Форма для клієнта ↗</a>
-          <button onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Скопіювати посилання на форму</button>
-          <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Вітрина покупця ↗</a>
-          <button onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
-        </section>}
+        {tab!==0&&<button className="kg-back" onClick={()=>navigate(0)}>← На головну</button>}
+        {tab===0&&<nav aria-label="Ресурси Kvitka" className="kg-hub">
+          <button className="kg-shoot" disabled={!cameraReady} onClick={quickPhoto}>
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>Сфотографувати букет
+          </button>
+          <div className="kg-list">
+            <button onClick={()=>navigate(1)}>Календар і замовлення<span>›</span></button>
+            <button disabled={busy||dirty} onClick={startOrder}>Нове замовлення<span>＋</span></button>
+            <button onClick={()=>navigate(3)}>Керування вітриною<span>›</span></button>
+            <button onClick={()=>historyDialog.current?.showModal()}>Історія<span>›</span></button>
+            <button disabled={busy} onClick={()=>void run(async()=>{const data=await api(undefined,true);setStats(data.stats);statistics.current?.showModal()})}>Статистика продажів<span>›</span></button>
+            <a href="https://kvitka-work.netlify.app/" target="_blank" rel="noopener">Робочий календар<span>↗</span></a>
+            <a href="https://web.telegram.org/k/#-4367358950" target="_blank" rel="noopener">Замовлення в Telegram<span>↗</span></a>
+          </div>
+          <div className="kg-list">
+            <div className="kg-copy"><a href="/order" target="_blank" rel="noopener">Форма замовлення<span>↗</span></a><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
+            <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Вітрина покупця<span>↗</span></a>
+            <a href="https://www.kvitka.lviv.ua/" target="_blank" rel="noopener">Сайт Kvitka<span>↗</span></a>
+            <a href="https://www.instagram.com/kvitka.garden/" target="_blank" rel="noopener">Instagram<span>↗</span></a>
+          </div>
+          <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
+        </nav>}
+        <div ref={stockPanel} hidden={tab!==3} className="kg-stock">{inventory}</div>
       </>}
       <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
         <div className="ko-actions">
@@ -929,7 +925,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         <button type="button" disabled={busy} onClick={() => historyDialog.current?.close()}>Закрити</button>
         </div>
       </dialog>
-      <div hidden={mobile&&tab!==4}><div className="ko-actions">
+      <div hidden={mobile}><div className="ko-actions">
         <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>
         <button type="button" disabled={busy} onClick={() => void run(async () => {
           const data = await api(undefined, true);
