@@ -569,10 +569,6 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const snapshot = JSON.stringify(selected);
   const dirty = Boolean(selected && snapshot !== baseline);
   const booked = orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled');
-  const deliveries = booked.filter(({ stage, details }) => stage !== 'completed' &&
-    details.method === 'delivery' && details.date && filter.includes(details.date))
-    .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
-      (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
   const shown = orders.filter(order => order.id === selected?.id ||
     (order.details.date ? filter.includes(order.details.date) : undated))
     .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
@@ -782,20 +778,16 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <button className="kg-shoot" disabled={!cameraReady} onClick={quickPhoto}>
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>Сфотографувати букет
           </button>
-          <div className="kg-list">
+          <div className="kg-list kg-mainlinks">
             <button onClick={()=>navigate(1)}>Календар і замовлення<span>›</span></button>
             <button disabled={busy||dirty} onClick={startOrder}>Нове замовлення<span>＋</span></button>
             <button onClick={()=>navigate(3)}>Керування вітриною<span>›</span></button>
-            <button onClick={()=>historyDialog.current?.showModal()}>Історія<span>›</span></button>
-            <button disabled={busy} onClick={()=>void run(async()=>{const data=await api(undefined,true);setStats(data.stats);statistics.current?.showModal()})}>Статистика продажів<span>›</span></button>
             <a href="https://kvitka-work.netlify.app/" target="_blank" rel="noopener">Робочий календар<span>↗</span></a>
-            <a href="https://web.telegram.org/k/#-4367358950" target="_blank" rel="noopener">Замовлення в Telegram<span>↗</span></a>
           </div>
           <div className="kg-list">
             <div className="kg-copy"><a href="/order" target="_blank" rel="noopener">Форма замовлення<span>↗</span></a><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
             <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Вітрина покупця<span>↗</span></a>
-            <a href="https://www.kvitka.lviv.ua/" target="_blank" rel="noopener">Сайт Kvitka<span>↗</span></a>
-            <a href="https://www.instagram.com/kvitka.garden/" target="_blank" rel="noopener">Instagram<span>↗</span></a>
+            <a className="kg-telegram" href="https://web.telegram.org/k/#-4367358950" target="_blank" rel="noopener">Замовлення в Telegram<span>↗</span></a>
           </div>
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
@@ -831,34 +823,23 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
         </label>}
       </section>
-      <section className="ko-panel" style={{ backgroundColor: '#edf3e7', borderColor: '#cdddc2' }}>
-        <h2>{filter.length === 1 ? 'Доставки на ' + displayDate(filter[0]) : 'Доставки за вибраними датами'} · {deliveries.length}</h2>
-        {!deliveries.length && <p>{filter.length ? 'Невиконаних доставок немає.' : 'Виберіть дати в календарі.'}</p>}
-        <ul className="ko-order-cards">
-          {deliveries.map(order => {
-            const d = order.details;
-            const other = d.recipientType === 'other';
-            const phone = other ? d.recipientPhone : d.phone;
-            return <li key={order.id}>
-              <strong>{filter.length > 1 && d.date && displayDate(d.date) + ' · '}{d.time || 'Час не вказано'} · №{orderNumber(order)}</strong>
-              <p>{d.addressToConfirm === 'yes' ? addressConfirmation : [d.address, d.addressExtra].filter(Boolean).join(', ') || 'Адресу не вказано'}</p>
-              <p>{(other ? d.recipient : d.name) || 'Отримувач'}{phone && <> · <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a></>}</p>
-              <div className="ko-actions">
-                <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={() => open(order)}>Деталі</button>
-                {d.mapPin?.startsWith('https://') && <a href={d.mapPin} target="_blank" rel="noopener noreferrer">На карті</a>}
-              </div>
-            </li>;
-          })}
-        </ul>
-      </section>
       <section className="ko-panel" style={{ backgroundColor: '#faf0e2', borderColor: '#e7d5bb' }}>
         <h2>{filter.length === 1 ? 'Замовлення на ' + displayDate(filter[0]) : 'Замовлення за вибраними датами'} · {shown.length}</h2>
         {shown.length === 0 && <p>{filter.length ? 'Замовлень немає.' : 'Виберіть дати в календарі.'}</p>}
         <ul className="ko-order-cards">
-          {shown.map(order => <li key={order.id}>
+          {shown.map(order => {
+            const d = order.details;
+            const other = d.recipientType === 'other';
+            const phone = other ? d.recipientPhone : d.phone;
+            return <li key={order.id}>
             <strong>{order.details.date ? displayDate(order.details.date) : 'Без дати'} · {order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
             <p>{order.stage==='confirmed'&&'✓ Підтверджено · '}{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
+            {d.method === 'delivery' && order.stage !== 'completed' && order.stage !== 'cancelled' && order.stage !== 'draft' && <div style={{background:'#edf3e7',padding:'8px 12px',borderRadius:12,marginBottom:10}}>
+              <p>{d.addressToConfirm === 'yes' ? addressConfirmation : [d.address, d.addressExtra].filter(Boolean).join(', ') || 'Адресу не вказано'}</p>
+              <p>{(other ? d.recipient : d.name) || 'Отримувач'}{phone && <> · <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a></>}</p>
+                {d.mapPin?.startsWith('https://') && <a href={d.mapPin} target="_blank" rel="noopener noreferrer">На карті</a>}
+            </div>}
             <div className="ko-actions">
               <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={() => open(order)}>Деталі</button>
               <button type="button" onClick={() => setReceipt({ ...order })}>Друк</button>
@@ -867,7 +848,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
               <button type="button" disabled={busy || dirty} onClick={() => changeOrder(order, 'delete')}>Видалити</button>
             </div>
 
-          </li>)}
+          </li>;})}
         </ul>
       </section>
       </div>
@@ -925,7 +906,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         <button type="button" disabled={busy} onClick={() => historyDialog.current?.close()}>Закрити</button>
         </div>
       </dialog>
-      <div hidden={mobile}><div className="ko-actions">
+      <div hidden={mobile&&tab!==1}><div className="ko-actions">
         <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>
         <button type="button" disabled={busy} onClick={() => void run(async () => {
           const data = await api(undefined, true);
