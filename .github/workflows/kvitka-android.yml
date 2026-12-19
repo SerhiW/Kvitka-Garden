@@ -25,11 +25,11 @@ jobs:
           fi
           mkdir -p classes dex res/drawable
           cat > AndroidManifest.xml <<'XML'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ua.lviv.kvitka.staff" android:versionCode="1" android:versionName="0.1">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ua.lviv.kvitka.florist" android:versionCode="2" android:versionName="0.2">
             <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
             <uses-permission android:name="android.permission.INTERNET" />
-            <application android:icon="@drawable/flower" android:label="Kvitka" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-              <activity android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
+            <application android:icon="@drawable/flower" android:label="Kvitka 2" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <activity android:name="ua.lviv.kvitka.staff.MainActivity" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
             </application>
@@ -55,7 +55,7 @@ jobs:
           sha256sum Kvitka.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Kvitka-Android
+          name: Kvitka-Android-2
           path: android-staff/Kvitka.apk
           if-no-files-found: error
           retention-days: 30
