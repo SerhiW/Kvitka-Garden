@@ -537,6 +537,54 @@ const entryDraft = 'kvitka-admin-order-draft';
 
 export function AdminOrders() { return <StaffOrders/>; }
 
+type QuickBouquet={id:string;price:number;changed:number;photo:string;description?:string};
+function QuickRemoval(){
+ const [list,setList]=useState<QuickBouquet[]>(),[picked,pick]=useState<QuickBouquet[]>([]);
+ const [busy,lock]=useState(false),[error,fail]=useState(''),[message,say]=useState('');
+ const review=useRef<HTMLDialogElement>(null);
+ async function load(){
+  lock(true);fail('');say('');
+  try{const res=await fetch('/api/showcase',{cache:'no-store'});if(!res.ok)throw Error();const rows=await res.json();if(!Array.isArray(rows))throw Error();setList(rows);pick([])}catch{fail('Не вдалося завантажити вітрину.')}
+  finally{lock(false)}
+ }
+ useEffect(()=>{void load()},[]);
+ const selected=new Set(picked.map(x=>x.id));
+ const available=list?.filter(x=>!selected.has(x.id));
+ function undo(id:string){pick(prev=>prev.filter(x=>x.id!==id));if(picked.length===1)review.current?.close()}
+ async function commit(){
+  if(busy||!picked.length)return;
+  lock(true);fail('');const form=new FormData();form.set('action','removeAvailable');
+  for(const item of picked){form.append('bouquet',item.id);form.append('version',String(item.changed))}
+  try{
+   const res=await fetch('/api/showcase',{method:'POST',headers:{'x-showcase':'1'},body:form});
+   if(res.status===409){fail('Вітрина змінилася. Нічого не видалено. Оновіть список і перевірте вибір.');return}
+   if(res.status===403){fail('Сеанс завершився. Увійдіть у кабінет повторно.');return}
+   if(!res.ok||(await res.json()).removed!==picked.length)throw Error();
+   setList(available);say('Видалено з вітрини · '+picked.length);pick([]);
+   window.dispatchEvent(new Event('kvitka-stock-changed'));window.scrollTo(0,0);
+  }catch{fail('Не вдалося підтвердити зміни. Оновіть список, щоб перевірити вітрину.')}
+  finally{review.current?.close();lock(false)}
+ }
+ return <section className="kg-remove">
+ <style>{`.kg-remove .qr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin:16px 0}.qr-grid article{position:relative;min-width:0}.qr-grid img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:15px;background:#eeeae0}.qr-grid strong{display:block;padding:6px 4px 0}.kg-remove .qr-x{position:absolute;right:7px;top:7px;width:48px;height:48px;padding:0;display:grid;place-items:center;color:#a42931;background:#fffafa;border-radius:50%;box-shadow:0 2px 8px #30121538;touch-action:manipulation}.kg-remove .qr-x:active{background:#f9d6d5}.qr-controls{position:sticky;bottom:0;background:#fffefa;box-shadow:0 -3px 18px #443a2914;border-radius:16px 16px 0 0;padding:12px 10px calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;z-index:2}.kg-remove button{min-height:44px}.kg-remove .qr-light{background:#f1eee6;color:#354b34}.kg-remove .qr-red{background:#aa3540;color:white;flex:1}.kg-remove dialog{position:fixed;inset:0;margin:auto;padding:18px;border-radius:20px;width:min(94vw,460px);max-height:88dvh;overflow:auto;color:#263b2a;background:white;border:0}.kg-remove dialog::backdrop{background:#1c251e80}.kg-remove .qr-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #eee}.qr-row img{width:54px;height:62px;border-radius:8px;object-fit:cover}.kg-remove .qr-row button{margin-left:auto;font-size:14px}.kg-remove .qr-controls button{font-size:15px;padding:10px 12px}@media(min-width:610px){.kg-remove .qr-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}`}</style>
+ <h2>Швидке видалення букетів з вітрини</h2>
+ <p>Натисніть × на потрібних букетах. Покупці бачитимуть їх до підтвердження.</p>
+ {message&&<p role="status">{message}</p>}
+ {error&&<div role="alert"><p>{error}</p><button disabled={busy} onClick={()=>void load()}>Оновити список</button></div>}
+ {!list&&!error&&<p>Завантажуємо букети…</p>}
+ {available?.length===0&&<p>{picked.length?'Вибрано всі наявні букети.':'На вітрині немає доступних букетів.'}</p>}
+ <div className="qr-grid">{available?.map((item,i)=><article key={item.id}>
+ <img src={item.photo} loading={i<4?'eager':'lazy'} alt={item.description||'Букет '+(i+1)}/>
+ <button type="button" className="qr-x" disabled={busy||!!error} aria-label={'Прибрати букет '+(i+1)+' за '+item.price+' грн'} onClick={()=>{say('');pick(prev=>prev.some(p=>p.id===item.id)?prev:[...prev,item])}}><svg aria-hidden="true" width="27" height="27" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/></svg></button>
+ <strong>{money.format(item.price)}</strong></article>)}</div>
+ {!!picked.length&&<div className="qr-controls"><button className="qr-light" disabled={busy} onClick={()=>undo(picked[picked.length-1].id)}>↶ Повернути</button><button className="qr-red" disabled={busy||!!error} onClick={()=>review.current?.showModal()}>Перевірити · {picked.length}</button></div>}
+ <dialog ref={review} aria-label="Підтвердження видалення" onCancel={e=>{if(busy)e.preventDefault()}}>
+ <h2>Видалити з вітрини?</h2><p>Кількість букетів — {picked.length}. Після підтвердження відновити їх у кабінеті не вдасться.</p>
+ {picked.map(item=><div key={item.id} className="qr-row"><img src={item.photo} alt="Вибраний букет"/><strong>{money.format(item.price)}</strong><button className="qr-light" disabled={busy} onClick={()=>undo(item.id)}>Повернути</button></div>)}
+ <div className="qr-controls"><button className="qr-light" disabled={busy} onClick={()=>review.current?.close()}>Назад</button><button className="qr-red" disabled={busy||!picked.length} onClick={()=>void commit()}>{busy?'Зберігаємо…':'Видалити · '+picked.length}</button></div></dialog>
+ </section>
+}
+
 export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const mobile=Boolean(inventory);
   const [tab,chooseTab]=useState(0);
@@ -602,7 +650,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     if(!mobile)return;
     function restore(){
       const section=location.hash;
-      chooseTab(section==='#orders'?1:section==='#stock'?3:section==='#shop'?4:0);
+      chooseTab(section==='#orders'?1:section==='#stock'?3:section==='#shop'?4:section==='#remove'?5:0);
       setNotice('');setError('');
     }
     restore();window.addEventListener('popstate',restore);
@@ -610,7 +658,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   },[mobile]);
   function changeSection(i:number){
     if(i===0&&history.state?.kvitkaFromHome){history.back();return}
-    const hash=i===1?'#orders':i===3?'#stock':i===4?'#shop':'';
+    const hash=i===1?'#orders':i===3?'#stock':i===4?'#shop':i===5?'#remove':'';
     if(location.hash!==hash){
       const path=location.pathname+location.search+hash;
       if(i&&tab===0)history.pushState({kvitkaFromHome:true},'',path);
@@ -810,10 +858,12 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <div className="kg-list">
             <div className="kg-copy"><button type="button" disabled={busy||dirty} onClick={startOrder} style={{background:'transparent',color:'inherit',font:'inherit',textAlign:'left',flex:1,padding:0,minHeight:48}}>Нове замовлення</button><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
             <button type="button" onClick={()=>navigate(4)}>Вітрина покупця<span>›</span></button>
-            <a className="kg-telegram" href="https://web.telegram.org/k/#-4367358950" target="_blank" rel="noopener">Замовлення в Telegram<span>↗</span></a>
+
           </div>
+          <button type="button" onClick={()=>navigate(5)} style={{display:'flex',alignItems:'center',textAlign:'left',gap:12,background:'#fce9e7',color:'#902e37',border:'1px solid #f0c9c6',borderRadius:17,padding:'16px',minHeight:62,fontSize:16,fontWeight:600}}><svg width="22" height="22" style={{flexShrink:0}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>Швидке видалення букетів з вітрини<span style={{marginLeft:'auto'}}>›</span></button>
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
+        {tab===5&&<QuickRemoval/>}
         <div ref={stockPanel} hidden={tab!==3} className="kg-stock">{inventory}</div>
       </>}
       <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
