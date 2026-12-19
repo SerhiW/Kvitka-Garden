@@ -4,6 +4,7 @@ import {useState,useEffect,useRef} from 'react';
 import type {Bouquet} from '../shelf';
 type Item=Bouquet & {owner?:string;reservedAt?:number;gallery?:Record<string,string>};
 async function compress(file:File){
+ if(navigator.userAgent.includes('KvitkaNative/3')&&file.type==='image/jpeg'&&file.size>0&&file.size<640000&&file.name.startsWith('Kvitka-'))return file;
  const img=new Image(),url=URL.createObjectURL(file);
  try{img.src=url;await img.decode();const canvas=document.createElement('canvas');
  for(const width of [1600,1300,1000,750]){
@@ -53,8 +54,28 @@ function Photos({edit}:{edit:boolean}){
  function stop(){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null}
  useEffect(()=>{setApple(appleDevice());setAndroid(/Android/i.test(navigator.userAgent)&&!navigator.userAgent.includes('KvitkaNative/'));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
  useEffect(()=>{const form=wrap.current?.closest('form');function attach(ev:FormDataEvent){files.forEach(x=>ev.formData.append('photo',x.file))}form?.addEventListener('formdata',attach);return()=>form?.removeEventListener('formdata',attach)},[files]);
+ useEffect(()=>{
+ const box=wrap.current;if(!box||!navigator.userAgent.includes('KvitkaNative/3'))return;
+ async function recover(ev:Event){
+ const {key,total}=(ev as CustomEvent).detail;
+ if(!/^[0-9a-f-]{36}$/.test(key)||!Number.isInteger(total)||total<1||total>6)return;
+ const start=Number(box?.dataset.kvStart||0);
+ try{
+ const recovered=await Promise.all(Array.from({length:total},async(_,i)=>{
+ const response=await fetch('/app/_camera/'+key+'-'+i,{cache:'no-store'});if(!response.ok)throw Error();
+ const blob=await response.blob();if(!blob.size||blob.type!=='image/jpeg')throw Error();
+ return new File([blob],'Kvitka-'+key+'-'+i+'.jpg',{type:'image/jpeg'});
+ }));
+ if(!box?.isConnected||Number(box.dataset.kvCount)!==start)return;
+ update(previous=>previous.length!==start?previous:[...previous,...recovered.slice(0,6-start).map(file=>({file,camera:false,url:URL.createObjectURL(file)}))]);
+ note('');box.scrollIntoView({block:'start'});
+ }catch{note('Не вдалося відновити знімок. Виберіть його з альбому Kvitka.')}
+ }
+ box.addEventListener('kv-recover',recover);return()=>box.removeEventListener('kv-recover',recover);
+ },[]);
  function targetAndroid(){
- if(!navigator.userAgent.includes('KvitkaNative/2'))return;
+ if(!/KvitkaNative\/[23]/.test(navigator.userAgent))return;
+ if(wrap.current){wrap.current.dataset.kvStart=String(files.length);delete wrap.current.dataset.kvRetry}
  document.querySelectorAll('[data-kv-target]').forEach(el=>el.removeAttribute('data-kv-target'));
  wrap.current?.setAttribute('data-kv-target','yes');
  }
@@ -66,7 +87,7 @@ function Photos({edit}:{edit:boolean}){
  if(!Capture)throw Error();const blob=await new Capture(track).takePhoto();if(!blob.size||!track.enabled||track.readyState!=='live')throw Error();const file=new File([blob],'photo.'+(blob.type.split('/')[1]||'jpg'),{type:blob.type||'image/jpeg'});acceptFiles([file],true)}catch{note('Спробуйте кнопку «Системна камера» для знімка в повній якості.')}finally{stop();modal.current?.close();setShooting(false)}}
  function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
  async function share(file:File,url:string){try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e instanceof Error&&e.name==='AbortError')return}download(file,url)}
- function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
+ function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);if(!picked.length)return;input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
  function acceptFiles(picked:File[],camera:boolean){if(camera&&appleDevice()){report('Зберігаємо оригінал…');void Promise.all(picked.map(keepOriginal)).then(()=>report('Оригінал збережено в застосунку.')).catch(()=>{report('Не вдалося зберегти оригінал у застосунку. Збережіть його вручну перед публікацією.')})}else if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
  return <div ref={wrap} data-kv-count={files.length} className="mb-4">
  {files.length>0&&<p role="status" style={{padding:'8px 0'}}>Додано фото · {files.length} із 6</p>}
@@ -80,7 +101,7 @@ function Photos({edit}:{edit:boolean}){
  <label style={{position:'relative',cursor:'pointer',textAlign:'center',padding:12,border:'1px solid #bcb4a6',borderRadius:10}}>Завантажити з галереї<input onClick={targetAndroid} aria-label="Завантажити з галереї" style={{position:'absolute',inset:0,height:'100%',opacity:0,cursor:'pointer'}} type="file" multiple accept="image/*" onChange={e=>add(e.currentTarget)}/></label>
  <div className="flex flex-wrap gap-2">{files.map((item,i)=><button type="button" key={item.url} aria-label={'Прибрати фото '+(i+1)} style={{padding:0,position:'relative'}} onClick={()=>{URL.revokeObjectURL(item.url);update(files.filter(f=>f!==item))}}><img src={item.url} alt="" className="h-16 w-16 rounded-lg object-cover"/><span className="absolute right-0 top-0 bg-black/60 px-1 text-white">×</span></button>)}</div>
  {files.some(item=>item.camera)&&<div className="my-3 space-y-2"><p className="text-sm">{apple?saved+' Для галереї натисніть «Зберегти у Фото» й виберіть «Зберегти зображення».':'Перевірте «Завантаження» або поширте оригінал.'} На вітрину піде лише стиснена копія.</p>{files.map(({camera,file,url},i)=>camera&&<div key={url} className="flex flex-wrap gap-2"><button type="button" onClick={()=>void share(file,url)}>{apple?'Зберегти у Фото':'Поширити оригінал'} {i+1}</button><button type="button" onClick={()=>download(file,url)}>Завантажити оригінал</button></div>)}</div>}
- <small>{error||'До 6 фото'}</small>
+ {error?<p role="alert">{error}</p>:<small>До 6 фото</small>}
  </div>
 }
 export default function Page(){
