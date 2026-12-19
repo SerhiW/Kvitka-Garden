@@ -33,7 +33,7 @@ function Photos({edit}:{edit:boolean}){
  function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
  function acceptFiles(picked:File[],camera:boolean){if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
  return <div ref={wrap} className="mb-4">
- <button type="button" onClick={launch} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
+ <button type="button" data-new-camera={edit?undefined:'yes'} onClick={launch} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
  {files.length>0&&!edit&&<img className="absolute inset-0 h-full w-full object-cover" src={files[0].url} alt="Попередній перегляд"/>}
  <span className="relative flex flex-col items-center gap-2 rounded-xl bg-[#f9f6ef]/95 p-3"><svg width="34" height="30" viewBox="0 0 34 30" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 7h6l3-4h8l3 4h6a2 2 0 012 2v16a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2Z"/><circle cx="17" cy="16" r="6"/></svg>{!edit&&!files.length&&<strong>Додати букет</strong>}Зробити фото</span>
  </button>
@@ -74,7 +74,7 @@ export default function Page(){
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
  <div className="grid gap-4 sm:grid-cols-2 items-start"><section className="ko-panel">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено під час найближчого очищення.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
- return <article key={b.id} className="ko-panel"><div className="flex overflow-x-auto snap-x snap-mandatory">{Object.values(b.gallery||{a:b.photo}).map((url,i)=><img key={url} className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
+ return <article key={b.id} className="ko-panel"><div className="flex overflow-x-auto snap-x snap-mandatory">{Object.values(b.gallery||{a:b.photo}).map((url,i)=><img key={url} loading="lazy" className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
  <p className="mt-3">{b.status}</p><h2>{b.price} грн</h2><p>{b.description}</p>
  <details className="my-3"><summary className="cursor-pointer">Редагувати фото й ціну</summary>{form(b)}</details>
  {b.status==='Резерв'&&<p>Автоматично «Продано» · {new Date((b.reservedAt??b.changed)+432000000).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'})}</p>}
