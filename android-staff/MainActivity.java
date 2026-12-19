@@ -10,6 +10,32 @@ import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
+  static final String AUTH="ua.lviv.kvitka.florist3.camera";
+  static java.io.File file(Context context,Uri uri){
+    String name=uri.getLastPathSegment();
+    if(!AUTH.equals(uri.getAuthority())||name==null||!name.matches("Kvitka-[a-f0-9-]{36}[.]jpg"))throw new IllegalArgumentException();
+    return new java.io.File(context.getFilesDir(),name);
+  }
+  public static class Photos extends ContentProvider {
+    public boolean onCreate(){return true;}
+    public String getType(Uri uri){return "image/jpeg";}
+    public ParcelFileDescriptor openFile(Uri uri,String mode)throws java.io.FileNotFoundException{
+      java.io.File f=file(getContext(),uri);
+      if(!f.exists())throw new java.io.FileNotFoundException();
+      return ParcelFileDescriptor.open(f,ParcelFileDescriptor.parseMode(mode));
+    }
+    public android.database.Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort){
+      java.io.File f=file(getContext(),uri);
+      String[] columns=projection==null?new String[]{"_display_name","_size"}:projection;
+      android.database.MatrixCursor cursor=new android.database.MatrixCursor(columns);
+      android.database.MatrixCursor.RowBuilder row=cursor.newRow();
+      for(String column:columns){if("_display_name".equals(column))row.add(f.getName());else if("_size".equals(column))row.add(f.length());else row.add(null);}
+      return cursor;
+    }
+    public Uri insert(Uri u,ContentValues v){throw new UnsupportedOperationException();}
+    public int delete(Uri u,String s,String[] a){return 0;}
+    public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
+  }
   WebView web;
   Uri pending;
   ValueCallback<Uri[]> result;
@@ -19,6 +45,11 @@ public class MainActivity extends Activity {
   void toast(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
   @Override public void onCreate(Bundle saved){
     super.onCreate(saved);
+    SharedPreferences cache=getSharedPreferences("photos",0);
+    for(String name:cache.getAll().keySet())if(name.matches("Kvitka-[a-f0-9-]{36}[.]jpg")){
+      java.io.File f=new java.io.File(getFilesDir(),name);
+      if(!f.exists()||(System.currentTimeMillis()-f.lastModified()>86400000L&&f.delete()))cache.edit().remove(name).apply();
+    }
     if(saved!=null&&saved.getString("capture")!=null)pending=Uri.parse(saved.getString("capture"));
     FrameLayout frame=new FrameLayout(this);
     frame.setBackgroundColor(0xfff8f6ef);
@@ -32,8 +63,15 @@ public class MainActivity extends Activity {
     setContentView(frame);frame.requestApplyInsets();
     WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    s.setUserAgentString(s.getUserAgentString()+" KvitkaNative/2");s.setSupportMultipleWindows(false);
+    s.setUserAgentString(s.getUserAgentString()+" KvitkaNative/3");s.setSupportMultipleWindows(false);
     web.setWebViewClient(new WebViewClient(){
+      @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
+        Uri u=req.getUrl();if(local(u)&&u.getPath()!=null&&u.getPath().startsWith("/app/_camera/")&&!req.isForMainFrame()){
+          Uri selected=transfers.get(u.getLastPathSegment());
+          if(selected!=null)try{return new WebResourceResponse("image/jpeg",null,200,"OK",Collections.singletonMap("Cache-Control","no-store"),new java.io.FileInputStream(file(MainActivity.this,selected)));}catch(Exception ignored){}
+          return new WebResourceResponse("image/jpeg",null,null);
+        }return null;
+      }
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
         if(!request.isForMainFrame())return false;
         Uri u=request.getUrl();if(local(u))return false;
@@ -47,10 +85,7 @@ public class MainActivity extends Activity {
         result=cb;
         try{
           if(params.isCaptureEnabled()){
-            ContentValues v=new ContentValues();v.put(MediaStore.Images.Media.DISPLAY_NAME,"Kvitka-"+System.currentTimeMillis()+".jpg");
-            v.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");v.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Kvitka");v.put(MediaStore.Images.Media.IS_PENDING,1);
-            pending=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);
-            if(pending==null)throw new IllegalStateException();
+            pending=nextPhoto();if(!file(MainActivity.this,pending).createNewFile())throw new java.io.IOException();
             Intent camera=new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,pending);
             camera.setClipData(ClipData.newRawUri("Kvitka",pending));camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivityForResult(camera,1);
@@ -69,52 +104,55 @@ public class MainActivity extends Activity {
     });
     web.loadUrl("https://"+HOST+"/app");
   }
-  void attach(ArrayList<Uri> uris, boolean camera){
-    boolean restored=result==null;
-    done(null);
-    if(uris.isEmpty()){toast("Не отримано фото");return;}
-    if(restored) web.loadUrl("https://"+HOST+"/app#stock");
-    new Thread(()->{
-      ArrayList<String> photos=new ArrayList<>();
-      for(Uri uri:uris){
-        if(photos.size()>=6)break;
-        try{
-          android.graphics.Bitmap bitmap=android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,source)->{
-            int w=info.getSize().getWidth(),h=info.getSize().getHeight();
-            double k=Math.min(1.0,1600.0/Math.max(w,h));
-            decoder.setTargetSize(Math.max(1,(int)Math.round(w*k)),Math.max(1,(int)Math.round(h*k)));
-            decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
-          });
-          java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
-          try{if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,91,out))continue;}finally{bitmap.recycle();}
-          photos.add(android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
-        }catch(Exception ignored){}
+  Uri preview(Uri uri)throws Exception{
+    android.graphics.Bitmap image=android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,source)->{
+      int w=info.getSize().getWidth(),h=info.getSize().getHeight();double k=Math.min(1.0,1600.0/Math.max(w,h));
+      decoder.setTargetSize(Math.max(1,(int)Math.round(w*k)),Math.max(1,(int)Math.round(h*k)));decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+    });
+    Uri dest=nextPhoto();java.io.File f=file(this,dest);
+    try{
+      for(int quality:new int[]{86,78,68,56,45}){
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(f)){if(!image.compress(android.graphics.Bitmap.CompressFormat.JPEG,quality,out))throw new java.io.IOException();}
+        if(f.length()<640000)break;
       }
-      runOnUiThread(()->{if(photos.isEmpty())toast(camera?"Оригінал у Pictures/Kvitka. Виберіть його з галереї":"Не вдалося прочитати зображення");else deliver(photos,0,restored,0,uris.size());});
+    }finally{image.recycle();}
+    getSharedPreferences("photos",0).edit().putBoolean(f.getName(),true).apply();return dest;
+  }
+  Uri nextPhoto(){return Uri.parse("content://"+AUTH+"/Kvitka-"+UUID.randomUUID()+".jpg");}
+  final Map<String,Uri> transfers=new java.util.concurrent.ConcurrentHashMap<>();
+  void attach(ArrayList<Uri> uris,boolean camera){
+    boolean restored=result==null;
+    if(restored)web.loadUrl("https://"+HOST+"/app#stock");
+    new Thread(()->{
+      ArrayList<Uri> copies=new ArrayList<>();
+      for(Uri uri:uris){if(copies.size()==6)break;try{copies.add(preview(uri));}catch(Exception ignored){}}
+      runOnUiThread(()->{
+        if(copies.isEmpty()){done(null);toast("Не вдалося стиснути фото. Перевірте галерею");return;}
+        String key=UUID.randomUUID().toString();
+        for(int i=0;i<copies.size();i++)transfers.put(key+"-"+i,copies.get(i));
+        if(!restored)done(copies.toArray(new Uri[0]));
+        web.postDelayed(()->checkImport(key,copies.size(),restored,0),900);
+        web.postDelayed(()->{for(int i=0;i<copies.size();i++)transfers.remove(key+"-"+i);},90000);
+      });
     }).start();
   }
-  void deliver(ArrayList<String> photos,int i,boolean restored,int retry,int requested){
+  void checkImport(String key,int total,boolean restored,int retry){
     if(isDestroyed()||isFinishing())return;
-    if(i==photos.size()){toast("До букета додано фото: "+i+" із "+requested);return;}
-    String url=web.getUrl();
-    if(url==null||!local(Uri.parse(url))){toast("Поверніться до форми й виберіть фото з галереї");return;}
     String target=restored?"document.querySelector('[data-new-camera]')?.closest('[data-kv-count]')":"document.querySelector('[data-kv-target]')";
-    String script="(()=>{if(location.origin!=='https://"+HOST+"')return -1;const box="+target+";if(!box||!box.getClientRects().length)return -1;const count=Number(box.dataset.kvCount);if(count>=6)return -2;const input=box.querySelector('input[type=file][multiple]');if(!input)return -1;const raw=atob('"+photos.get(i)+"'),a=new Uint8Array(raw.length);for(let n=0;n<a.length;n++)a[n]=raw.charCodeAt(n);const dt=new DataTransfer();dt.items.add(new File([a],'Kvitka-'+Date.now()+'.jpg',{type:'image/jpeg'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));box.scrollIntoView({block:'start'});return count})()";
-    web.evaluateJavascript(script,value->{
-      if("-1".equals(value)&&retry<24){web.postDelayed(()->deliver(photos,i,restored,retry+1,requested),300);return;}
-      if("-2".equals(value)){toast("У букеті вже 6 фото");return;}
-      if(value==null||!value.matches("[0-5]")){toast("Не вдалося додати фото. Виберіть його з галереї");return;}
-      web.postDelayed(()->web.evaluateJavascript("(()=>{const b="+target+";return !!b&&Number(b.dataset.kvCount)>"+value+"})()",ok->{
-        if("true".equals(ok))deliver(photos,i+1,restored,0,requested);else toast("Перевірте фото у формі. Якщо його немає, виберіть із галереї");
-      }),350);
+    String script="(()=>{if(location.origin!=='https://"+HOST+"')return -1;const b="+target+";if(!b||!b.getClientRects().length)return -1;const count=Number(b.dataset.kvCount);if(count>Number(b.dataset.kvStart||0))return 1;if(count>=6)return 2;if(!b.dataset.kvRetry){b.dataset.kvRetry='1';b.dispatchEvent(new CustomEvent('kv-recover',{detail:{key:'"+key+"',total:"+total+"}}))}return 0})()";
+    web.evaluateJavascript(script,s->{
+      if("1".equals(s)){toast("Стиснене фото додано до картки");return;}
+      if("2".equals(s)){toast("У картці вже 6 фото");return;}
+      if(retry<20)web.postDelayed(()->checkImport(key,total,restored,retry+1),450);
+      else toast("Фото не прикріплено. Виберіть його з альбому Kvitka");
     });
   }
-  void discard(){if(pending!=null){try{getContentResolver().delete(pending,null,null);}catch(Exception ignored){}pending=null;}}
+  void discard(){if(pending!=null){try{file(this,pending).delete();}catch(Exception ignored){}pending=null;}}
   @Override protected void onSaveInstanceState(Bundle b){if(pending!=null)b.putString("capture",pending.toString());super.onSaveInstanceState(b);}
   @Override protected void onActivityResult(int code,int status,Intent data){
     super.onActivityResult(code,status,data);
     if(code==1&&pending!=null){
-      if(status!=RESULT_OK){discard();done(null);return;}
+      if(status!=RESULT_OK){discard();done(null);toast("Камера скасувала знімок");return;}
       finishPhoto(data,0);
     }else if(code==2&&status==RESULT_OK&&data!=null){
       ArrayList<Uri> selected=new ArrayList<>();ClipData clip=data.getClipData();
@@ -122,18 +160,46 @@ public class MainActivity extends Activity {
       selected.removeIf(u->u==null||!"content".equals(u.getScheme()));attach(selected,false);
     }else done(null);
   }
+  boolean validImage(java.io.File f){
+    android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;
+    android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(),opts);return opts.outWidth>0&&opts.outHeight>0;
+  }
   void finishPhoto(Intent data,int attempt){
-      try{
-        try(java.io.InputStream stream=getContentResolver().openInputStream(pending)){if(stream==null||stream.read()<0)throw new java.io.IOException();}
-        ContentValues v=new ContentValues();v.put(MediaStore.Images.Media.IS_PENDING,0);
-        if(getContentResolver().update(pending,v,null,null)!=1)throw new java.io.IOException();
-        Uri photo=pending;pending=null;toast("Оригінал збережено в Pictures/Kvitka");attach(new ArrayList<>(Collections.singletonList(photo)),true);
-      }catch(Exception e){
-        if(attempt<5){web.postDelayed(()->finishPhoto(data,attempt+1),250);return;}
+    final Uri source=pending;
+    final java.io.File original=file(this,source);
+    if(!validImage(original)&&attempt<6){web.postDelayed(()->finishPhoto(data,attempt+1),300);return;}
+    pending=null;
+    new Thread(()->{
+      if(!validImage(original)){
         Uri alt=data==null?null:data.getData();
-        if(alt!=null&&!alt.equals(pending)&&"content".equals(alt.getScheme())){toast("Камера повернула інший файл. Перевірте оригінал у галереї");pending=null;attach(new ArrayList<>(Collections.singletonList(alt)),true);return;}
-        toast("Камера не підтвердила запис у Pictures/Kvitka. Зробіть фото ще раз");pending=null;done(null);
+        if(alt!=null&&!alt.equals(source)&&"content".equals(alt.getScheme())){
+          try(java.io.InputStream in=getContentResolver().openInputStream(alt);java.io.OutputStream out=new java.io.FileOutputStream(original)){copyBytes(in,out);}catch(Exception ignored){}
+        }
       }
+      if(!validImage(original)){runOnUiThread(()->{done(null);toast("Камера не повернула повне фото. Виберіть фото з галереї");});return;}
+      boolean saved=publish(original);
+      runOnUiThread(()->{
+        toast(saved?"Оригінал у DCIM/Kvitka. Готуємо копію…":"Оригінал у застосунку. Перевірте місце в галереї");
+        attach(new ArrayList<>(Collections.singletonList(source)),true);
+      });
+    }).start();
+  }
+  static void copyBytes(java.io.InputStream in,java.io.OutputStream out)throws java.io.IOException{
+    byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+  }
+  boolean publish(java.io.File original){
+    Uri target=null;ContentResolver resolver=getContentResolver();
+    try{
+      ContentValues meta=new ContentValues();meta.put(MediaStore.Images.Media.DISPLAY_NAME,original.getName());
+      meta.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");meta.put(MediaStore.Images.Media.RELATIVE_PATH,"DCIM/Kvitka");meta.put(MediaStore.Images.Media.IS_PENDING,1);
+      target=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,meta);if(target==null)return false;
+      try(java.io.InputStream in=new java.io.FileInputStream(original);java.io.OutputStream out=resolver.openOutputStream(target,"w")){copyBytes(in,out);}
+      try(ParcelFileDescriptor fd=resolver.openFileDescriptor(target,"r")){if(fd==null||fd.getStatSize()!=original.length())throw new java.io.IOException();}
+      meta.clear();meta.put(MediaStore.Images.Media.IS_PENDING,0);
+      if(resolver.update(target,meta,null,null)!=1)throw new java.io.IOException();
+      getSharedPreferences("photos",0).edit().putBoolean(original.getName(),true).apply();
+      return true;
+    }catch(Exception ex){if(target!=null)try{resolver.delete(target,null,null);}catch(Exception ignored){}return false;}
   }
   @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }
