@@ -25,11 +25,11 @@ jobs:
           fi
           mkdir -p classes dex res/drawable
           cat > AndroidManifest.xml <<'XML'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ua.lviv.kvitka.florist3" android:versionCode="3" android:versionName="0.3">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ua.lviv.kvitka.garden" android:versionCode="4" android:versionName="0.4">
             <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
             <uses-permission android:name="android.permission.INTERNET" />
-            <application android:icon="@drawable/flower" android:label="Kvitka 3" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-              <provider android:name="ua.lviv.kvitka.staff.MainActivity$Photos" android:authorities="ua.lviv.kvitka.florist3.camera" android:exported="false" android:grantUriPermissions="true" />
+            <application android:icon="@drawable/flower" android:label="kvitka.garden" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <provider android:name="ua.lviv.kvitka.staff.MainActivity$Photos" android:authorities="ua.lviv.kvitka.garden.camera" android:exported="false" android:grantUriPermissions="true" />
               <activity android:name="ua.lviv.kvitka.staff.MainActivity" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
@@ -43,6 +43,8 @@ jobs:
             <path android:fillColor="#ffd2bd" android:pathData="M100,108Q58,107 60,49Q79,54 85,66Q90,49 100,36Q110,49 115,66Q121,54 140,49Q142,107 100,108"/>
           </vector>
           XML
+          sed -i 's/ua[.]lviv[.]kvitka[.]florist3[.]camera/ua.lviv.kvitka.garden.camera/g' MainActivity.java
+          grep -Fq 'ua.lviv.kvitka.garden.camera' MainActivity.java
           javac --release 8 -classpath "$JAR" -d classes MainActivity.java
           d8 --lib "$JAR" --min-api 29 --output dex classes/ua/lviv/kvitka/staff/*.class
           aapt2 compile --dir res -o resources.zip
@@ -51,12 +53,12 @@ jobs:
           zipalign -f 4 base.apk aligned.apk
           export PWD_KEY=$(openssl rand -hex 24)
           keytool -genkeypair -keystore "$RUNNER_TEMP/pilot.jks" -storepass:env PWD_KEY -keypass:env PWD_KEY -alias kvitka -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=Kvitka Pilot'
-          apksigner sign --ks "$RUNNER_TEMP/pilot.jks" --ks-pass env:PWD_KEY --out Kvitka.apk aligned.apk
-          apksigner verify --verbose Kvitka.apk
-          sha256sum Kvitka.apk
+          apksigner sign --ks "$RUNNER_TEMP/pilot.jks" --ks-pass env:PWD_KEY --out kvitka.garden.apk aligned.apk
+          apksigner verify --verbose kvitka.garden.apk
+          sha256sum kvitka.garden.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Kvitka-Android-3
-          path: android-staff/Kvitka.apk
+          name: kvitka-garden-android
+          path: android-staff/kvitka.garden.apk
           if-no-files-found: error
           retention-days: 30
