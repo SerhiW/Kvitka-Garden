@@ -577,7 +577,7 @@ function QuickRemoval(){
  <img src={item.photo} loading={i<4?'eager':'lazy'} alt={item.description||'Букет '+(i+1)}/>
  <button type="button" className="qr-x" disabled={busy||!!error} aria-label={'Прибрати букет '+(i+1)+' за '+item.price+' грн'} onClick={()=>{say('');pick(prev=>prev.some(p=>p.id===item.id)?prev:[...prev,item])}}><svg aria-hidden="true" width="27" height="27" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/></svg></button>
  <strong>{money.format(item.price)}</strong></article>)}</div>
- {!!picked.length&&<div className="qr-controls"><button className="qr-light" disabled={busy} onClick={()=>undo(picked[picked.length-1].id)}>↶ Повернути</button><button className="qr-red" disabled={busy||!!error} onClick={()=>review.current?.showModal()}>Перевірити · {picked.length}</button></div>}
+ {!!picked.length&&<div className="qr-controls"><button className="qr-light" disabled={busy} onClick={()=>undo(picked[picked.length-1].id)}>↶ Повернути</button><button className="qr-red" disabled={busy||!!error} onClick={()=>review.current?.showModal()}>Видалити остаточно · {picked.length}</button></div>}
  <dialog ref={review} aria-label="Підтвердження видалення" onCancel={e=>{if(busy)e.preventDefault()}}>
  <h2>Видалити з вітрини?</h2><p>Кількість букетів — {picked.length}. Після підтвердження відновити їх у кабінеті не вдасться.</p>
  {picked.map(item=><div key={item.id} className="qr-row"><img src={item.photo} alt="Вибраний букет"/><strong>{money.format(item.price)}</strong><button className="qr-light" disabled={busy} onClick={()=>undo(item.id)}>Повернути</button></div>)}
