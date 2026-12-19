@@ -102,7 +102,7 @@ function Photos({edit}:{edit:boolean}){
 export default function Page(){
  const [list,set]=useState<Item[]>(),[login,auth]=useState(false),[busy,lock]=useState(false),[msg,say]=useState(''),[version,bump]=useState(0);
  async function load(){const res=await fetch('/api/showcase?admin=1',{cache:'no-store'});if(res.status===403){auth(true);set(undefined);return}if(!res.ok)throw Error();set(await res.json());auth(false)}
- useEffect(()=>{load().catch(()=>say('Помилка завантаження. Оновіть сторінку.'))},[]);
+ useEffect(()=>{function refresh(){load().catch(()=>say('Помилка завантаження. Оновіть сторінку.'))}refresh();window.addEventListener('kvitka-stock-changed',refresh);return()=>window.removeEventListener('kvitka-stock-changed',refresh)},[]);
  async function send(f:FormData,b?:Item){
  lock(true);say('Зберігаємо…');try{
  if(login){const res=await fetch('/api/flower-orders',{method:'POST',headers:{'content-type':'application/json','x-kvitka-request':'1'},body:JSON.stringify({action:'login',password:f.get('password')})});if(!res.ok){say('Перевірте ключ доступу');return}await load();say('');return}
