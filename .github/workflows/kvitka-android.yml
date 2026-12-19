@@ -1,0 +1,61 @@
+name: Kvitka Android pilot
+on:
+  push:
+    branches: [orders-preview]
+    paths: ['android-staff/**', '.github/workflows/kvitka-android.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and sign single-install test package
+        working-directory: android-staff
+        shell: bash
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -f "$JAR" ] || [ ! -f "$ANDROID_HOME/build-tools/35.0.0/d8" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          mkdir -p classes dex res/drawable
+          cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ua.lviv.kvitka.staff" android:versionCode="1" android:versionName="0.1">
+            <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+            <uses-permission android:name="android.permission.INTERNET" />
+            <application android:icon="@drawable/flower" android:label="Kvitka" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XML
+          cat > res/drawable/flower.xml <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="200" android:viewportHeight="200">
+            <path android:fillColor="#354b34" android:pathData="M0,0H200V200H0Z"/>
+            <path android:fillColor="#c3d4a8" android:pathData="M97,158V90H103V158M100,154Q61,155 49,116Q91,117 100,154M100,143Q109,106 151,103Q144,141 100,143"/>
+            <path android:fillColor="#ffd2bd" android:pathData="M100,108Q58,107 60,49Q79,54 85,66Q90,49 100,36Q110,49 115,66Q121,54 140,49Q142,107 100,108"/>
+          </vector>
+          XML
+          javac --release 8 -classpath "$JAR" -d classes MainActivity.java
+          d8 --lib "$JAR" --min-api 29 --output dex classes/ua/lviv/kvitka/staff/*.class
+          aapt2 compile --dir res -o resources.zip
+          aapt2 link -o base.apk -I "$JAR" --manifest AndroidManifest.xml resources.zip
+          zip -j base.apk dex/classes.dex
+          zipalign -f 4 base.apk aligned.apk
+          export PWD_KEY=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/pilot.jks" -storepass:env PWD_KEY -keypass:env PWD_KEY -alias kvitka -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=Kvitka Pilot'
+          apksigner sign --ks "$RUNNER_TEMP/pilot.jks" --ks-pass env:PWD_KEY --out Kvitka.apk aligned.apk
+          apksigner verify --verbose Kvitka.apk
+          sha256sum Kvitka.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kvitka-Android
+          path: android-staff/Kvitka.apk
+          if-no-files-found: error
+          retention-days: 30
