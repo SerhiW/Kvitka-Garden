@@ -756,6 +756,13 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   </form>;
 
   return <main className={mobile?'ko ko-admin kg-app':'ko ko-admin'}>
+    {mobile&&(tab===2||tab===4)&&<style>{`
+      html,body{overflow:hidden!important;overscroll-behavior:none}
+      .ko.kg-app{position:fixed;inset:0;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important}
+      .kg-app .kg-brand{display:none}
+      .kg-app .kg-back{align-self:flex-start;flex:none;margin:0;padding:0 16px;min-height:44px}
+      .kg-app>iframe{display:block;flex:1 1 0%;min-height:0;width:100%;border:0}
+    `}</style>}
     {mobile?<header className="kg-brand"><h1>Kvitka.garden</h1><small>Кабінет флориста</small></header>:<><h1>Kvitka.garden</h1><p>Управління замовленнями</p></>}
     {error && <p className="ko-error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -790,7 +797,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           </div>
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
-        {(tab===2||tab===4)&&<iframe key={tab} title={tab===2?'Робочий календар':'Вітрина покупця'} src={tab===2?'https://kvitka-work.netlify.app/':'https://www.kvitka.lviv.ua/bukety-v-naiavnosti'} style={{display:'block',width:'calc(100% + 20px)',marginInline:-10,height:'calc(100dvh - 124px - env(safe-area-inset-top) - env(safe-area-inset-bottom))',border:0,borderRadius:14}}/>}
+        {(tab===2||tab===4)&&<iframe key={tab} title={tab===2?'Робочий календар':'Вітрина покупця'} src={tab===2?'https://kvitka-work.netlify.app/':'https://www.kvitka.lviv.ua/bukety-v-naiavnosti'}/>}
         <div ref={stockPanel} hidden={tab!==3} className="kg-stock">{inventory}</div>
       </>}
       <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
