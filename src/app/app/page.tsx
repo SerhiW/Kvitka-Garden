@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { StaffOrders } from '../FlowerOrders';
 import Inventory from '../vitryna/page';
 export const metadata: Metadata = {
- title:'Kvitka · Кабінет флориста',robots:{index:false,follow:false},manifest:'/app/manifest.webmanifest',
- appleWebApp:{capable:true,title:'Kvitka',statusBarStyle:'default'},icons:{apple:'/app/mark?size=192'}
+ title:'kvitka.garden',robots:{index:false,follow:false},manifest:'/app/manifest.webmanifest',
+ appleWebApp:{capable:true,title:'kvitka.garden',statusBarStyle:'default'},icons:{apple:'/app/mark?size=192'}
 };
 export const viewport:Viewport={themeColor:'#f8f6ef',width:'device-width',initialScale:1,viewportFit:'cover'};
 export default function Workspace(){return <><style>{`body:has(.kg-app){background:#f8f6ef}
