@@ -533,7 +533,21 @@ function PaymentActions({ order, busy, save }: {
 
 const entryDraft = 'kvitka-admin-order-draft';
 
-export function AdminOrders() {
+export function AdminOrders() { return <StaffOrders/>; }
+
+export function StaffOrders({inventory}:{inventory?:ReactNode}) {
+  const mobile=Boolean(inventory);
+  const [tab,chooseTab]=useState(0);
+  const [stockMounted,mountStock]=useState(false);
+  const [stockCount,countStock]=useState<number|null>(null);
+  const [focusList,focusOn]=useState('');
+  useEffect(()=>{
+    if(!mobile)return;
+    function recover(){if(document.visibilityState==='visible'&&!document.querySelector('dialog[open]')&&Date.now()-last>180000){last=Date.now();setTick(v=>v+1)}}
+    let last=Date.now();document.addEventListener('visibilitychange',recover);
+    return ()=>document.removeEventListener('visibilitychange',recover);
+  },[mobile]);
+  const [tick,setTick]=useState(0);
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<Daily[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
@@ -586,6 +600,27 @@ export function AdminOrders() {
     if(!window.confirm([action==='confirm'?'Підтвердити замовлення':'Завершити замовлення','№'+orderNumber(o),o.details.name,o.details.date,o.details.time,payments[o.payment]].filter(Boolean).join(' · ')+'?'))return;
     void run(async()=>{await api({action,id,revision:o.revision});await refresh();setNotice('Замовлення №'+orderNumber(o)+(action==='confirm'?' підтверджено.':' виконано.'))});
   },[authenticated,busy,orders]);
+  useEffect(()=>{
+    if(!authenticated||!mobile||tab!==0)return;
+    let live=true;
+    fetch('/api/showcase',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(items=>{if(live)countStock(Array.isArray(items)?items.length:null)}).catch(()=>{if(live)countStock(null)});
+    if(tick)api().then(data=>{if(live)setOrders(data.orders)}).catch(()=>{if(live)setError('Оновіть дані або увійдіть повторно.')});
+    return ()=>{live=false};
+  },[authenticated,tab,mobile,tick]);
+  const liveOrders=booked.filter(o=>o.stage!=='completed');
+  const daily=liveOrders.filter(o=>o.details.date===today);
+  const pending=liveOrders.filter(o=>o.stage==='new');
+  const unpaid=liveOrders.filter(o=>o.payment!=='paid');
+  const dispatch=daily.filter(o=>o.details.method==='delivery');
+  const schedule=(focusList==='new'?pending:focusList==='due'?unpaid:focusList==='delivery'?dispatch:daily).slice().sort((a,b)=>((a.details.date||'9999')+(a.details.time||'99')).localeCompare((b.details.date||'9999')+(b.details.time||'99')));
+  function navigate(i:number){
+    if(i===2){startOrder();return}
+    if(i===3)mountStock(true);
+    if(i===0){setTick(v=>v+1);focusOn('')}
+    chooseTab(i);window.scrollTo(0,0);
+  }
+  const navigation=['Головна','Календар','Створити','Вітрина','Меню'];
+  const paths=['M3 10L12 3L21 10V21H15V14H9V21H3Z','M4 5H20V21H4Z M4 10H20 M8 3V7 M16 3V7 M8 14H10 M14 14H16 M8 17H10','M12 4V20 M4 12H20','M12 21V13 M12 20Q5 20 4 15Q11 15 12 20 M12 18Q14 14 20 14Q18 19 12 18 M12 13Q5 13 5 4L9 6L12 2L15 6L19 4Q19 13 12 13Z','M4 6H20 M4 12H20 M4 18H20'];
   async function refresh() {
     const data = await api();
     setOrders(data.orders);
@@ -734,9 +769,8 @@ export function AdminOrders() {
     </fieldset>
   </form>;
 
-  return <main className="ko ko-admin">
-    <h1>Kvitka.garden</h1>
-    <p>Управління замовленнями</p>
+  return <main className={mobile?'ko ko-admin kg-app':'ko ko-admin'}>
+    {mobile?<header className="kg-brand"><h1>Kvitka.garden</h1><small>Кабінет флориста</small></header>:<><h1>Kvitka.garden</h1><p>Управління замовленнями</p></>}
     {error && <p className="ko-error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {!authenticated ? <form className="ko-panel" onSubmit={event => {
@@ -752,11 +786,31 @@ export function AdminOrders() {
           <span>№{orderNumber(o)} · {o.notification==='pending'?'Очікуємо відповідь':'Помилка надсилання'}</span>
           <button type="button" disabled={busy||dirty} onClick={()=>{if(window.confirm('Надіслати ще раз? Якщо повідомлення вже надійшло, з’явиться дублікат.'))void run(async()=>{await api({action:'retryTelegram',id:o.id});await refresh()})}}>Повторити</button>
         </div>)}</section>}
-      <div className="ko-admin-create">
+      {mobile&&<>
+        <nav aria-label="Робочі розділи" className="kg-dock">{navigation.map((name,i)=><button key={name} aria-current={tab===i?'page':undefined} disabled={busy||dirty} onClick={()=>navigate(i)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[i]}/></svg>{name}</button>)}</nav>
+        {tab===0&&<div className="kg-home">
+          <div className="kg-hero"><small>СЬОГОДНІ · {displayDate(today)}</small><h2>Робочий день</h2>
+            <button onClick={()=>navigate(3)}>Букети в наявності · {stockCount??'…'}　→</button></div>
+          <div className="kg-metrics">{[['','На сьогодні',daily.length],['delivery','Доставки сьогодні',dispatch.length],['new','Усі нові',pending.length],['due','Очікують оплати',unpaid.length]].map(([key,title,count])=><button key={key} aria-pressed={focusList===key} onClick={()=>focusOn(String(key))}><strong>{count}</strong>{title}</button>)}</div>
+          <div className="kg-row"><h2>{focusList==='new'?'Нові замовлення':focusList==='due'?'До оплати':focusList==='delivery'?'Доставки сьогодні':'План на сьогодні'}</h2><button disabled={busy} onClick={()=>setTick(n=>n+1)}>Оновити</button></div>
+          {!schedule.length&&<p className="ko-panel">У цьому списку немає замовлень.</p>}
+          {schedule.map(o=><button className="kg-job" key={o.id} onClick={()=>open(o)}><strong>{o.details.time||'—'}<small>{o.details.date?displayDate(o.details.date):'Без дати'}</small></strong><span>{o.details.name||'Замовник'} · №{orderNumber(o)}<small>{o.details.method==='delivery'?'Доставка':'Самовивіз'} · {payments[o.payment]}</small></span>›</button>)}
+        </div>}
+        {stockMounted&&<div hidden={tab!==3} className="kg-stock">{inventory}</div>}
+        {tab===4&&<section className="ko-panel kg-links"><h2>Швидкий доступ</h2>
+          <a href="/order" target="_blank" rel="noopener">Форма для клієнта ↗</a>
+          <button onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Скопіювати посилання на форму</button>
+          <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Вітрина покупця ↗</a>
+          <button onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
+        </section>}
+      </>}
+      <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
         <div className="ko-actions">
         <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
           <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
         </div>
+      </div>
       </div>
       <dialog ref={newOrderDialog} className="ko-stats-dialog" aria-labelledby="ko-new-order-heading"
         onCancel={event => { if (busy) event.preventDefault(); }}>
@@ -773,6 +827,7 @@ export function AdminOrders() {
           await navigator.clipboard.writeText(link); setNotice('Посилання скопійовано.');
         })}>Скопіювати</button>
       </div>}
+      <div hidden={mobile&&tab!==1}>
       <section className="ko-panel">
         <h2>Календар замовлень</h2>
         <Calendar selected={filter} select={setFilter} orders={booked} today={today} />
@@ -819,6 +874,7 @@ export function AdminOrders() {
           </li>)}
         </ul>
       </section>
+      </div>
       <dialog ref={detailsDialog} className="ko-stats-dialog ko-payment-dialog" aria-labelledby="ko-details-heading"
         onClose={() => { setSelected(null); setEditingDetails(false); }}
         onCancel={event => { if (dirty || busy) event.preventDefault(); }}>
@@ -873,13 +929,14 @@ export function AdminOrders() {
         <button type="button" disabled={busy} onClick={() => historyDialog.current?.close()}>Закрити</button>
         </div>
       </dialog>
-      <div className="ko-actions">
+      <div hidden={mobile&&tab!==4}><div className="ko-actions">
         <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>
         <button type="button" disabled={busy} onClick={() => void run(async () => {
           const data = await api(undefined, true);
           setStats(data.stats);
           statistics.current?.showModal();
         })}>Статистика продажів</button>
+      </div>
       </div>
       <dialog ref={paymentDialog} className="ko-stats-dialog ko-payment-dialog" aria-label="Оплата замовлення" onClose={() => setPaymentId('')}>
         <h2>Оплата замовлення {paymentOrder && '№' + orderNumber(paymentOrder)}</h2>
