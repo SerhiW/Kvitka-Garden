@@ -13,14 +13,45 @@ async function compress(file:File){
  const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/jpeg',.8));if(blob&&blob.size<640000)return blob;
  }}finally{URL.revokeObjectURL(url)}throw Error('Фото завелике');
 }
+function appleDevice(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
+function localPhoto<T>(mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
+ return new Promise((resolve,reject)=>{
+ const open=indexedDB.open('kvitka-camera',1);
+ open.onupgradeneeded=()=>open.result.createObjectStore('photos',{autoIncrement:true});
+ open.onerror=()=>reject(open.error);
+ open.onsuccess=()=>{const db=open.result;try{
+ const tx=db.transaction('photos',mode);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+ const request=action(tx.objectStore('photos'));tx.oncomplete=()=>resolve(request.result);
+ }catch(error){reject(error)}finally{db.close()}};
+ })
+}
+async function keepOriginal(file:File){
+ await localPhoto('readwrite',s=>s.add({file,name:file.name,time:Date.now()}));
+ window.dispatchEvent(new Event('kvitka-local-photo'));
+}
+function CameraRoll(){
+ const [keys,setKeys]=useState<IDBValidKey[]>([]),[pos,setPos]=useState(0),[visible,show]=useState(false);
+ const [photo,setPhoto]=useState<{key:IDBValidKey;file:File;url:string;time:number}>(),[error,warn]=useState('');
+ useEffect(()=>{if(!appleDevice())return;function refresh(){localPhoto('readonly',s=>s.getAllKeys()).then(ids=>{setKeys(ids.reverse());setPos(0)}).catch(()=>warn('Локальне сховище недоступне.'))}refresh();window.addEventListener('kvitka-local-photo',refresh);return()=>window.removeEventListener('kvitka-local-photo',refresh)},[]);
+ const key=keys[pos];
+ useEffect(()=>{if(!visible||key===undefined)return;let active=true,url='';localPhoto('readonly',s=>s.get(key)).then(row=>{if(!active)return;const file=new File([row.file],row.name,{type:row.file.type});url=URL.createObjectURL(file);setPhoto({key,file,url,time:row.time})}).catch(()=>warn('Не вдалося відкрити фото.'));return()=>{active=false;if(url)URL.revokeObjectURL(url);setPhoto(undefined)}},[visible,key]);
+ async function remove(){if(!confirm('Видалити цей оригінал із пам’яті застосунку? Перевірте, що він є у «Фото».'))return;try{await localPhoto('readwrite',s=>s.delete(key));window.dispatchEvent(new Event('kvitka-local-photo'))}catch{warn('Не вдалося видалити фото.')}}
+ return <>{error&&<p role="alert">{error}</p>}{keys.length>0&&<details style={{margin:'12px 0'}} open={visible} onToggle={e=>show(e.currentTarget.open)}><summary>Оригінали на пристрої · {keys.length}</summary>
+ <p>Ці фото зберігаються лише в цьому застосунку. Перед очищенням даних збережіть їх у «Фото».</p>
+ {visible&&photo&&photo.key===key&&<><img src={photo.url} alt="Оригінал букета" style={{maxHeight:240,width:'100%',objectFit:'contain'}}/><p>{new Date(photo.time).toLocaleString('uk-UA')}</p>
+ <div className="flex flex-wrap gap-2"><button type="button" disabled={pos===0} onClick={()=>setPos(pos-1)}>‹ Новіше</button><button type="button" disabled={pos+1>=keys.length} onClick={()=>setPos(pos+1)}>Старіше ›</button>
+ <button type="button" onClick={()=>{if(navigator.canShare?.({files:[photo.file]}))void navigator.share({files:[photo.file]}).catch((e)=>{if(e.name!=='AbortError')warn('Скористайтеся завантаженням.')});else warn('Скористайтеся завантаженням.')}}>Зберегти у «Фото»</button><a href={photo.url} download={photo.file.name}>Завантажити файл</a><button type="button" onClick={()=>void remove()}>Видалити локальну копію</button></div></>}
+ </details>}</>
+}
 function Photos({edit}:{edit:boolean}){
  const [files,update]=useState<{file:File,url:string,camera:boolean}[]>([]);
  const [error,note]=useState('');
  const wrap=useRef<HTMLDivElement>(null),video=useRef<HTMLVideoElement>(null),modal=useRef<HTMLDialogElement>(null),native=useRef<HTMLInputElement>(null);
  const stream=useRef<MediaStream|null>(null);
+ const [apple,setApple]=useState(false),[saved,report]=useState('');
  const [android,setAndroid]=useState(false),[shooting,setShooting]=useState(false);
  function stop(){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null}
- useEffect(()=>{setAndroid(/Android/i.test(navigator.userAgent)&&!navigator.userAgent.includes('KvitkaNative/'));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
+ useEffect(()=>{setApple(appleDevice());setAndroid(/Android/i.test(navigator.userAgent)&&!navigator.userAgent.includes('KvitkaNative/'));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
  useEffect(()=>{const form=wrap.current?.closest('form');function attach(ev:FormDataEvent){files.forEach(x=>ev.formData.append('photo',x.file))}form?.addEventListener('formdata',attach);return()=>form?.removeEventListener('formdata',attach)},[files]);
  async function launch(){if(!android||!navigator.mediaDevices?.getUserMedia){native.current?.click();return}
  try{note('');const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:4096},height:{ideal:3072}}});if(!video.current||!modal.current){s.getTracks().forEach(t=>t.stop());return}stream.current=s;video.current.srcObject=s;modal.current.showModal();await video.current.play()}
@@ -31,7 +62,7 @@ function Photos({edit}:{edit:boolean}){
  function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
  async function share(file:File,url:string){try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e instanceof Error&&e.name==='AbortError')return}download(file,url)}
  function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
- function acceptFiles(picked:File[],camera:boolean){if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
+ function acceptFiles(picked:File[],camera:boolean){if(camera&&appleDevice()){report('Зберігаємо оригінал…');void Promise.all(picked.map(keepOriginal)).then(()=>report('Оригінал збережено в застосунку.')).catch(()=>{report('Не вдалося зберегти оригінал у застосунку. Збережіть його вручну перед публікацією.')})}else if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
  return <div ref={wrap} className="mb-4">
  <button type="button" data-new-camera={edit?undefined:'yes'} onClick={launch} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
  {files.length>0&&!edit&&<img className="absolute inset-0 h-full w-full object-cover" src={files[0].url} alt="Попередній перегляд"/>}
@@ -42,7 +73,7 @@ function Photos({edit}:{edit:boolean}){
  <dialog ref={modal} onClose={stop} aria-label="Камера" style={{margin:'auto',background:'#111',width:'96vw',borderRadius:16,padding:10}}><video ref={video} muted autoPlay playsInline style={{width:'100%',maxHeight:'72dvh',objectFit:'contain'}}/><div className="flex justify-center gap-3 mt-2"><button type="button" onClick={()=>modal.current?.close()}>Закрити</button><button type="button" disabled={shooting} onClick={shoot}>Зняти</button></div></dialog>
  <label style={{position:'relative',cursor:'pointer',textAlign:'center',padding:12,border:'1px solid #bcb4a6',borderRadius:10}}>Завантажити з галереї<input aria-label="Завантажити з галереї" style={{position:'absolute',inset:0,height:'100%',opacity:0,cursor:'pointer'}} type="file" multiple accept="image/*" onChange={e=>add(e.currentTarget)}/></label>
  <div className="flex flex-wrap gap-2">{files.map((item,i)=><button type="button" key={item.url} aria-label={'Прибрати фото '+(i+1)} style={{padding:0,position:'relative'}} onClick={()=>{URL.revokeObjectURL(item.url);update(files.filter(f=>f!==item))}}><img src={item.url} alt="" className="h-16 w-16 rounded-lg object-cover"/><span className="absolute right-0 top-0 bg-black/60 px-1 text-white">×</span></button>)}</div>
- {files.some(item=>item.camera)&&<div className="my-3 space-y-2"><p className="text-sm">Для оригіналу запитано завантаження на телефон. Перевірте «Завантаження» або натисніть «Поширити оригінал» і виберіть доступний застосунок для фото. На вітрину піде лише стиснена копія.</p>{files.map(({camera,file,url},i)=>camera&&<div key={url} className="flex flex-wrap gap-2"><button type="button" onClick={()=>void share(file,url)}>Поширити оригінал {i+1}</button><button type="button" onClick={()=>download(file,url)}>Завантажити оригінал</button></div>)}</div>}
+ {files.some(item=>item.camera)&&<div className="my-3 space-y-2"><p className="text-sm">{apple?saved+' Для галереї натисніть «Зберегти у Фото» й виберіть «Зберегти зображення».':'Перевірте «Завантаження» або поширте оригінал.'} На вітрину піде лише стиснена копія.</p>{files.map(({camera,file,url},i)=>camera&&<div key={url} className="flex flex-wrap gap-2"><button type="button" onClick={()=>void share(file,url)}>{apple?'Зберегти у Фото':'Поширити оригінал'} {i+1}</button><button type="button" onClick={()=>download(file,url)}>Завантажити оригінал</button></div>)}</div>}
  <small>{error||'До 6 фото'}</small>
  </div>
 }
@@ -63,6 +94,7 @@ export default function Page(){
  }catch{say('Перевірте зв’язок і оновіть сторінку перед повтором.')}finally{lock(false)}}
  function form(b?:Item){return <form key={b?.changed||version} onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget),b)}}>
  <Photos edit={!!b}/>
+ {!b&&<CameraRoll/>}
  {b&&Object.keys(b.gallery||{[b.id]:b.photo}).map((id,i)=><label className="ko-check" key={id}><input type="checkbox" name="remove" value={id}/>Прибрати фото {i+1}</label>)}
  <label>Ціна, грн<input name="price" type="number" inputMode="numeric" min="1" max="999999" required defaultValue={b?.price}/></label>
  <label>Опис · за бажанням<input name="description" maxLength={160} defaultValue={b?.description}/></label>
