@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
+import Buyer from './app/Buyer';
 import Calendar from './OrderCalendar';
 import OrderMap from './OrderMap';
 import './flower-orders.css';
@@ -597,8 +598,28 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     observer.observe(panel,{childList:true,subtree:true});sync();
     return ()=>observer.disconnect();
   },[authenticated,mobile]);
+  useEffect(()=>{
+    if(!mobile)return;
+    function restore(){
+      const section=location.hash;
+      chooseTab(section==='#orders'?1:section==='#stock'?3:section==='#shop'?4:0);
+      setNotice('');setError('');
+    }
+    restore();window.addEventListener('popstate',restore);
+    return ()=>window.removeEventListener('popstate',restore);
+  },[mobile]);
+  function changeSection(i:number){
+    if(i===0&&history.state?.kvitkaFromHome){history.back();return}
+    const hash=i===1?'#orders':i===3?'#stock':i===4?'#shop':'';
+    if(location.hash!==hash){
+      const path=location.pathname+location.search+hash;
+      if(i&&tab===0)history.pushState({kvitkaFromHome:true},'',path);
+      else history.replaceState({kvitkaFromHome:!!i&&!!history.state?.kvitkaFromHome},'',path);
+    }
+    chooseTab(i);
+  }
   function navigate(i:number){
-    chooseTab(i);setNotice('');setError('');window.scrollTo(0,0);
+    changeSection(i);setNotice('');setError('');window.scrollTo(0,0);
     if(i===1)void run(refresh);
   }
   function quickPhoto(){
@@ -735,7 +756,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       const { order } = await api({ action: 'create', draft, details: entry.details }) as { order: Order };
       updateEntry(null);
       newOrderDialog.current?.close();
-      if(mobile)chooseTab(1);
+      if(mobile)changeSection(1);
       if (order.share_token) setLink(share(order.share_token));
       if (order.details.date) setFilter(dates => dates.includes(order.details.date!) ? dates : [...dates, order.details.date!]);
       else setUndated(true);
@@ -755,14 +776,10 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     </fieldset>
   </form>;
 
-  return <main className={mobile?'ko ko-admin kg-app':'ko ko-admin'}>
-    {mobile&&(tab===2||tab===4)&&<style>{`
-      html,body{overflow:hidden!important;overscroll-behavior:none}
-      .ko.kg-app{position:fixed;inset:0;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important}
-      .kg-app .kg-brand{display:none}
-      .kg-app .kg-back{align-self:flex-start;flex:none;margin:0;padding:0 16px;min-height:44px}
-      .kg-app>iframe{display:block;flex:1 1 0%;min-height:0;width:100%;border:0}
-    `}</style>}
+  const preview=mobile&&authenticated&&tab===4;
+  return <>{preview&&<><button type="button" style={{display:'block',padding:'calc(12px + env(safe-area-inset-top)) 16px 12px',color:'#354b34',minHeight:44}} onClick={()=>navigate(0)}>← На головну</button><Buyer/></>}
+  <main style={preview?{display:'none'}:undefined} className={mobile?'ko ko-admin kg-app':'ko ko-admin'}>
+
     {mobile?<header className="kg-brand"><h1>Kvitka.garden</h1><small>Кабінет флориста</small></header>:<><h1>Kvitka.garden</h1><p>Управління замовленнями</p></>}
     {error && <p className="ko-error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -788,7 +805,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <div className="kg-list kg-mainlinks">
             <button onClick={()=>navigate(1)}>Календар і замовлення<span>›</span></button>
             <button onClick={()=>navigate(3)}>Керування вітриною<span>›</span></button>
-            <button onClick={()=>navigate(2)}>Робочий календар<span>›</span></button>
+            <a href="/app/work">Робочий календар<span>›</span></a>
           </div>
           <div className="kg-list">
             <div className="kg-copy"><button type="button" disabled={busy||dirty} onClick={startOrder} style={{background:'transparent',color:'inherit',font:'inherit',textAlign:'left',flex:1,padding:0,minHeight:48}}>Нове замовлення</button><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
@@ -797,7 +814,6 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           </div>
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
-        {(tab===2||tab===4)&&<iframe key={tab} title={tab===2?'Робочий календар':'Вітрина покупця'} src={tab===2?'https://kvitka-work.netlify.app/':'https://www.kvitka.lviv.ua/bukety-v-naiavnosti'}/>}
         <div ref={stockPanel} hidden={tab!==3} className="kg-stock">{inventory}</div>
       </>}
       <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
@@ -944,5 +960,5 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         <p>□ Букет підготовлено</p><p>□ Замовлення виконано</p>
       </div>}
     </>}
-  </main>;
+  </main></>;
 }
