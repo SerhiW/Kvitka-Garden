@@ -780,12 +780,11 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           </button>
           <div className="kg-list kg-mainlinks">
             <button onClick={()=>navigate(1)}>Календар і замовлення<span>›</span></button>
-            <button disabled={busy||dirty} onClick={startOrder}>Нове замовлення<span>＋</span></button>
             <button onClick={()=>navigate(3)}>Керування вітриною<span>›</span></button>
             <a href="https://kvitka-work.netlify.app/" target="_blank" rel="noopener">Робочий календар<span>↗</span></a>
           </div>
           <div className="kg-list">
-            <div className="kg-copy"><a href="/order" target="_blank" rel="noopener">Форма замовлення<span>↗</span></a><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
+            <div className="kg-copy"><button type="button" disabled={busy||dirty} onClick={startOrder} style={{background:'transparent',color:'inherit',font:'inherit',textAlign:'left',flex:1,padding:0,minHeight:48}}>Нове замовлення</button><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
             <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Вітрина покупця<span>↗</span></a>
             <a className="kg-telegram" href="https://web.telegram.org/k/#-4367358950" target="_blank" rel="noopener">Замовлення в Telegram<span>↗</span></a>
           </div>
@@ -835,7 +834,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
             <strong>{order.details.date ? displayDate(order.details.date) : 'Без дати'} · {order.details.time || 'Без часу'} · №{orderNumber(order)}</strong>
             <p>{order.stage==='confirmed'&&'✓ Підтверджено · '}{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
-            {d.method === 'delivery' && order.stage !== 'completed' && order.stage !== 'cancelled' && order.stage !== 'draft' && <div style={{background:'#edf3e7',padding:'8px 12px',borderRadius:12,marginBottom:10}}>
+            {d.method === 'delivery' && order.stage !== 'completed' && order.stage !== 'cancelled' && order.stage !== 'draft' && <div style={{marginBottom:10}}>
               <p>{d.addressToConfirm === 'yes' ? addressConfirmation : [d.address, d.addressExtra].filter(Boolean).join(', ') || 'Адресу не вказано'}</p>
               <p>{(other ? d.recipient : d.name) || 'Отримувач'}{phone && <> · <a href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a></>}</p>
                 {d.mapPin?.startsWith('https://') && <a href={d.mapPin} target="_blank" rel="noopener noreferrer">На карті</a>}
