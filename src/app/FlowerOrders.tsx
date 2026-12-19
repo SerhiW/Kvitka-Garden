@@ -785,12 +785,12 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           </div>
           <div className="kg-list">
             <div className="kg-copy"><button type="button" disabled={busy||dirty} onClick={startOrder} style={{background:'transparent',color:'inherit',font:'inherit',textAlign:'left',flex:1,padding:0,minHeight:48}}>Нове замовлення</button><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
-            <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Вітрина покупця<span>↗</span></a>
+            <button type="button" onClick={()=>navigate(4)}>Вітрина покупця<span>›</span></button>
             <a className="kg-telegram" href="https://web.telegram.org/k/#-4367358950" target="_blank" rel="noopener">Замовлення в Telegram<span>↗</span></a>
           </div>
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
-        {tab===2&&<iframe title="Робочий календар" src="https://kvitka-work.netlify.app/" style={{display:'block',width:'calc(100% + 20px)',marginInline:-10,height:'calc(100dvh - 124px - env(safe-area-inset-top) - env(safe-area-inset-bottom))',border:0,borderRadius:14}}/>}
+        {(tab===2||tab===4)&&<iframe key={tab} title={tab===2?'Робочий календар':'Вітрина покупця'} src={tab===2?'https://kvitka-work.netlify.app/':'https://www.kvitka.lviv.ua/bukety-v-naiavnosti'} style={{display:'block',width:'calc(100% + 20px)',marginInline:-10,height:'calc(100dvh - 124px - env(safe-area-inset-top) - env(safe-area-inset-bottom))',border:0,borderRadius:14}}/>}
         <div ref={stockPanel} hidden={tab!==3} className="kg-stock">{inventory}</div>
       </>}
       <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
