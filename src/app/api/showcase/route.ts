@@ -65,6 +65,20 @@ export async function POST(req:Request){
       const b:(Item & Managed)|undefined=items.find(x=>x.id===id);
       if(id&&(!b||b.status==='deleting'||b.status==='Продано'||b.changed!==Number(f.get('changed'))))return fail(409);
       const now=Date.now(), action=f.get('action');
+      if(action==='removeAvailable'){
+        const ids=f.getAll('bouquet'),versions=f.getAll('version');
+        if(id||!ids.length||ids.length>items.length||ids.length!==versions.length||new Set(ids).size!==ids.length)return fail(400);
+        const byId=new Map(items.map(item=>[item.id,item] as const));
+        for(const [i,key] of ids.entries()){
+          if(typeof key!=='string'||typeof versions[i]!=='string')return fail(400);
+          const item=byId.get(key) as Managed|undefined;
+          if(!item||item.status!==states[0]||item.owner||String(item.changed)!==versions[i])return fail(409);
+          item.status='deleting';item.changed=now;
+        }
+        writing=true;
+        if(!await save(items))return fail(409);
+        return Response.json({ok:true,removed:ids.length});
+      }
       if(b?.status==='Резерв'){
         b.reservedAt??=b.changed;
         if(b.owner&&(action==='delete'||f.has('status')))return Response.json({error:'linked'},{status:409});
