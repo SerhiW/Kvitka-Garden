@@ -20,7 +20,7 @@ function Photos({edit}:{edit:boolean}){
  const stream=useRef<MediaStream|null>(null);
  const [android,setAndroid]=useState(false),[shooting,setShooting]=useState(false);
  function stop(){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null}
- useEffect(()=>{setAndroid(/Android/i.test(navigator.userAgent));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
+ useEffect(()=>{setAndroid(/Android/i.test(navigator.userAgent)&&!navigator.userAgent.includes('KvitkaNative/'));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
  useEffect(()=>{const form=wrap.current?.closest('form');function attach(ev:FormDataEvent){files.forEach(x=>ev.formData.append('photo',x.file))}form?.addEventListener('formdata',attach);return()=>form?.removeEventListener('formdata',attach)},[files]);
  async function launch(){if(!android||!navigator.mediaDevices?.getUserMedia){native.current?.click();return}
  try{note('');const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:4096},height:{ideal:3072}}});if(!video.current||!modal.current){s.getTracks().forEach(t=>t.stop());return}stream.current=s;video.current.srcObject=s;modal.current.showModal();await video.current.play()}
@@ -30,8 +30,8 @@ function Photos({edit}:{edit:boolean}){
  if(!Capture)throw Error();const blob=await new Capture(track).takePhoto();if(!blob.size||!track.enabled||track.readyState!=='live')throw Error();const file=new File([blob],'photo.'+(blob.type.split('/')[1]||'jpg'),{type:blob.type||'image/jpeg'});acceptFiles([file],true)}catch{note('Спробуйте кнопку «Системна камера» для знімка в повній якості.')}finally{stop();modal.current?.close();setShooting(false)}}
  function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
  async function share(file:File,url:string){try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e instanceof Error&&e.name==='AbortError')return}download(file,url)}
- function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';acceptFiles(picked,input.hasAttribute('capture'))}
- function acceptFiles(picked:File[],camera:boolean){if(camera)for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
+ function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
+ function acceptFiles(picked:File[],camera:boolean){if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
  return <div ref={wrap} className="mb-4">
  <button type="button" onClick={launch} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
  {files.length>0&&!edit&&<img className="absolute inset-0 h-full w-full object-cover" src={files[0].url} alt="Попередній перегляд"/>}
