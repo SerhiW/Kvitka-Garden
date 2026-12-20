@@ -112,7 +112,7 @@ export default function Page(){
  useEffect(()=>{function refresh(){load().catch(()=>say('Помилка завантаження. Оновіть сторінку.'))}refresh();window.addEventListener('kvitka-stock-changed',refresh);return()=>window.removeEventListener('kvitka-stock-changed',refresh)},[]);
  async function send(f:FormData,b?:Item){
  lock(true);say('Зберігаємо…');try{
- if(login){const res=await fetch('/api/flower-orders',{method:'POST',headers:{'content-type':'application/json','x-kvitka-request':'1'},body:JSON.stringify({action:'login',password:f.get('password')})});if(!res.ok){say('Перевірте ключ доступу');return}await load();say('');return}
+ if(login){const res=await fetch('/api/flower-orders',{method:'POST',headers:{'content-type':'application/json','x-kvitka-request':'1'},body:JSON.stringify({action:'login',password:f.get('password'),remember:f.has('remember')})});if(!res.ok){say('Перевірте ключ доступу');return}await load();say('');return}
  if(b){f.set('id',b.id);f.set('changed',String(b.changed))}
  const files=f.getAll('photo').filter((x):x is File=>typeof x!=='string'&&x.size>0);f.delete('photo');
  if(f.has('price')){const count=files.length+(b?Object.keys(b.gallery||{a:1}).length:0)-f.getAll('remove').length;if(count<1||count>6){say('Залиште від 1 до 6 фото.');return}}
@@ -133,7 +133,7 @@ export default function Page(){
  <button disabled={busy}>{b?'Зберегти зміни':'Додати на вітрину'}</button></form>}
  return <main className="ko ko-client"><h1>Вітрина</h1>
  {msg&&<p role="status" className="sticky top-0 z-10 rounded-xl bg-[#faf5eb] p-3">{msg}</p>}
- {login?<form className="ko-panel" onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget))}}><label>Ключ доступу<input type="password" name="password" autoComplete="current-password" required/></label><button disabled={busy}>Увійти</button></form>:list?<>
+ {login?<form className="ko-panel" onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget))}}><label>Ключ доступу<input type="password" name="password" autoComplete="current-password" required/></label><label className="ko-check" style={{margin:'14px 0'}}><input type="checkbox" name="remember"/>Запам’ятати мене на цьому пристрої</label><p style={{fontSize:13,marginBottom:14}}>Лише для особистих пристроїв. Вхід діє до 180 днів без відкриття замовлень.</p><button disabled={busy}>Увійти</button></form>:list?<>
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
  <style>{`
 .ko .kg-stock{display:grid;gap:14px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
