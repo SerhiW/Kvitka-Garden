@@ -23,6 +23,17 @@ async function api(body?: object, statsOnly = false) {
   return data;
 }
 
+function mailCode(raw:string){
+  try{
+    let url=new URL(raw.trim());
+    for(let i=0;i<3;i++){
+      if(url.protocol!=='https:')return '';
+      if(url.searchParams.get('mode')==='signIn')return url.searchParams.get('oobCode')||'';
+      url=new URL(url.searchParams.get('link')||'');
+    }
+  }catch{}
+  return '';
+}
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Спробуйте ще раз.';
 }
@@ -594,6 +605,9 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const [stats, setStats] = useState<Daily[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
+  const [mailMode,mailStep]=useState<'key'|'request'|'verify'>('key');
+  const [ownerEmail,setOwnerEmail]=useState('');
+  const [mailLink,setMailLink]=useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -684,6 +698,10 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   }
 
   useEffect(() => {
+    if(mailCode(window.location.href)){
+      setMailLink(window.location.href);mailStep('verify');
+      window.history.replaceState(null,'',window.location.pathname);
+    }else if(window.location.search==='?recover=1')mailStep('request');
     const key = new URLSearchParams(window.location.hash.slice(1)).get('access');
     if (key !== null) window.history.replaceState(null, '', window.location.pathname + window.location.search);
     const session = key ? api({ action: 'login', password: key }) : Promise.resolve();
@@ -834,11 +852,31 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     {notice && <p role="status">{notice}</p>}
     {!authenticated ? <form className="ko-panel" onSubmit={event => {
       event.preventDefault();
-      void run(async () => { await api({ action: 'login', password, remember:new FormData(event.currentTarget).has('remember') }); setPassword(''); await refresh(); });
+      const remember=new FormData(event.currentTarget).has('remember');
+      void run(async()=>{
+        if(mailMode==='request'){
+          await api({action:'ownerMail',email:ownerEmail});mailStep('verify');
+          setNotice('Якщо адресу вказано правильно, лист надійде на пошту власника. Перевірте також спам.');return;
+        }
+        if(mailMode==='verify'){
+          const code=mailCode(mailLink);
+          if(!code)throw Error('Вставте повне посилання з листа.');
+          await api({action:'ownerLogin',email:ownerEmail,code,remember});
+        }else await api({action:'login',password,remember});
+        setPassword('');setOwnerEmail('');setMailLink('');mailStep('key');await refresh();
+      });
     }}>
-      <label>Ключ доступу<input type="password" autoComplete="current-password" value={password}
-        required onChange={event => setPassword(event.target.value)} /></label>
-      <label className="ko-check" style={{margin:'14px 0'}}><input type="checkbox" name="remember"/>Запам’ятати мене на цьому пристрої</label><p style={{fontSize:13,marginBottom:14}}>Лише для особистих пристроїв. Вхід діє до 180 днів без відкриття замовлень.</p><button disabled={busy}>Увійти</button>
+      {mailMode==='key'?<label>Ключ доступу<input type="password" autoComplete="current-password" value={password}
+        required onChange={event => setPassword(event.target.value)} /></label>:<>
+      <h2>Вхід через пошту</h2>
+      <label>Пошта власника<input type="email" autoComplete="email" required value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)}/></label>
+      {mailMode==='verify'&&<>{mailCode(mailLink)?<p>Посилання отримано. Підтвердьте вхід.</p>:<p>Відкрийте посилання з листа або скопіюйте його сюди для входу на цьому пристрої.</p>}
+      <label>Посилання з листа<input type="password" autoComplete="off" required value={mailLink} onChange={e=>setMailLink(e.target.value)}/></label></>}
+      </>}
+      {mailMode!=='request'&&<><label className="ko-check" style={{margin:'14px 0'}}><input type="checkbox" name="remember"/>Запам’ятати мене на цьому пристрої</label><p style={{fontSize:13,marginBottom:14}}>Лише для особистих пристроїв. Вхід діє до 180 днів без відкриття замовлень.</p></>}
+      <button disabled={busy}>{mailMode==='request'?'Надіслати посилання':'Увійти'}</button>
+      <button type="button" disabled={busy} style={{background:'transparent',color:'#415425',textDecoration:'underline'}} onClick={()=>{setError('');setNotice('');setPassword('');setMailLink('');mailStep(mailMode==='key'?'request':'key')}}>{mailMode==='key'?'Забули ключ доступу?':'Вхід за ключем'}</button>
+      {mailMode==='verify'&&<button type="button" disabled={busy} style={{background:'transparent',color:'#415425'}} onClick={()=>{setNotice('');setError('');setMailLink('');mailStep('request')}}>Запросити новий лист</button>}
     </form> : <>
       {(!mobile||tab===1)&&alerts.length>0&&<section className="ko-panel" role="status"><h2>Telegram · немає підтвердження надсилання</h2>
         {alerts.map((o:Order & {notification?:string})=><div key={o.id} className="ko-actions">
