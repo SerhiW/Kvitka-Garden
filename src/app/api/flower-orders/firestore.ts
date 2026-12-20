@@ -355,7 +355,7 @@ export async function bouquetReports(){
   }
   const data=[...rows.values()].filter(row=>row.id);
   const sales=data.filter(row=>Number(row.sold)>0);
-  const duration=sales.map(row=>Number(row.exposedMs??(Number(row.sold)-Number(row.created)))).filter(n=>Number.isFinite(n)&&n>=0);
+  const duration=sales.map(row=>Number(row.sold)-Number(row.created)).filter(n=>Number.isFinite(n)&&n>=0);
   return {
     views:data.reduce((n,row)=>n+Number(row.views||0),0),
     orders:data.reduce((n,row)=>n+Math.max(0,Number(row.orders||0)),0),
