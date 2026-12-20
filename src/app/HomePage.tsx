@@ -448,7 +448,7 @@ export default function HomePage() {
             </a>
 
             <a 
-              href="https://t.me/@Serhii_Babii" 
+              href="https://t.me/Serhii_Babii" 
               target="_blank" 
               rel="noreferrer" 
               className="p-4 sm:p-6 bg-[#FAF8F5] rounded-2xl border border-[#F0ECE1] hover:border-[#556B2F] transition-all flex flex-col items-center gap-2 shadow-sm group"
