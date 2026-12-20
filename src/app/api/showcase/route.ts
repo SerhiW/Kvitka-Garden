@@ -106,6 +106,9 @@ export async function POST(req:Request){
       writing=true;
       if(!await save(items)){await Promise.allSettled(uploads.map(k=>media(k)));return fail(409)}
       await Promise.allSettled(remove.map(k=>media(k)));
+      if(req.headers.get('x-return-stock')==='1' && !items.some((b:Managed)=>b.status==='Резерв'&&Date.now()-(b.reservedAt??b.changed)>=432000000)){
+        return Response.json(items.filter(b=>b.status!=='deleting').sort((a,b)=>b.created-a.created),{headers:{'Cache-Control':'private, no-store'}});
+      }
       return Response.json({ok:true});
     }catch(e){
       if(!writing)await Promise.allSettled(uploads.map(k=>media(k)));
