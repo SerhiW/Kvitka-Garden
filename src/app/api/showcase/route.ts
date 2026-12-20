@@ -1,7 +1,7 @@
 import {recordViews,expireStock,withFirestoreIdentity as runStock} from '../flower-orders/firestore';
 import {createHash,randomUUID} from 'node:crypto';
 import {isAdmin} from './auth';
-import {shelfDocument,withFirestoreIdentity} from './storage';
+import {queuedRemovals,queueRemoval,finishRemoval,shelfDocument,withFirestoreIdentity} from './storage';
 import {states} from '../../shelf';
 
 async function media(id:string,file?:File){
@@ -12,13 +12,25 @@ async function media(id:string,file?:File){
   const body=new FormData();
   for(const [k,v] of Object.entries({...fields,signature,api_key:key})) body.set(k,v);
   if(file) body.set('file',file);
-  const res=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/'+(file?'upload':'destroy'),{method:'POST',body});
+  const res=await fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/'+(file?'upload':'destroy'),{method:'POST',body,signal:AbortSignal.timeout(file?20000:6000)});
   const data=await res.json();
   if(!res.ok || (file ? !data.secure_url : !['ok','not found'].includes(data.result))) {const reason=String(data.error?.message||'');throw Error('Cloudinary '+res.status+' '+(/missing permissions/i.test(reason)?'permissions':/signature/i.test(reason)?'signature':/api.key/i.test(reason)?'key':/cloud.name/i.test(reason)?'cloud':/preset/i.test(reason)?'preset':'upload'))}
   return data.secure_url as string;
 }
+async function destroy(keys:string[]){
+  const results=await Promise.allSettled(keys.map(key=>media(key)));
+  return keys.filter((_,i)=>results[i].status==='rejected');
+}
+async function discardUploads(keys:string[]){
+  const failed=await destroy(keys);
+  if(failed.length)await queueRemoval(randomUUID(),failed);
+}
+async function drain(job:{id:string;keys:string[]}){
+  if((await destroy(job.keys)).length)return false;
+  return finishRemoval(job.id);
+}
 type Managed=import('../../shelf').Bouquet & {owner?:string;reservedAt?:number;soldAt?:number};
-type Item=import('../../shelf').Bouquet & {gallery?:Record<string,string>};
+type Item={publishedAt?:number;visibleSince?:number;exposedMs?:number}&import('../../shelf').Bouquet & {gallery?:Record<string,string>};
 function images(b:Item){return b.gallery||{[b.id]:b.photo}}
 const fail=(status:number)=>Response.json({error:true},{status});
 export async function GET(req:Request){
@@ -32,18 +44,31 @@ export async function GET(req:Request){
       await runStock(req,expireStock);items=(await shelfDocument()).items;
     }
     if(cleanup){
-      for(const b of items.filter(b=>b.status==='Продано'&&Date.now()-b.changed>=604800000)){
-        const fresh=await shelfDocument();
-        if(!fresh.items.some(x=>x.id===b.id&&x.changed===b.changed&&x.status==='Продано')) continue;
-        if(!await fresh.save(fresh.items.map(x=>x.id===b.id?{...x,status:'deleting'}:x))) return fail(409);
-      }
+      const until=Date.now()+34000;
+      const batch=await shelfDocument();
+      const expired=batch.items.filter(x=>x.status==='Продано'&&Date.now()-x.changed>=604800000);
+      for(const b of expired)b.status='deleting';
+      if(expired.length&&!await batch.save(batch.items))return fail(409);
       const pending=await shelfDocument();
-      const deleted=pending.items.filter(x=>x.status==='deleting');
-      for(const b of deleted) await Promise.all(Object.keys(images(b)).map(id=>media(id)));
-      if(deleted.length&&!await pending.save(pending.items.filter(x=>x.status!=='deleting'))) return fail(409);
-      return Response.json({removed:deleted.length});
+      const live=new Set(pending.items.filter(b=>b.status!=='deleting').flatMap(b=>Object.keys(images(b))));
+      const cleared=new Set<string>();
+      let failed=0;
+      for(const job of await queuedRemovals()){
+        if(Date.now()>until)break;
+        if(job.keys.some(k=>live.has(k))||!await drain(job).catch(()=>false))failed++;
+      }
+      for(const b of pending.items.filter(x=>x.status==='deleting')){
+        if(Date.now()>until)break;
+        const keys=Object.keys(images(b));
+        if(keys.some(k=>live.has(k))||(await destroy(keys)).length){failed++;continue}
+        cleared.add(b.id);
+      }
+      if(cleared.size&&!await pending.save(pending.items.filter(x=>!cleared.has(x.id))))return fail(409);
+      if(failed)console.error('Cloudinary cleanup pending',failed);
+      return Response.json({removed:cleared.size,failed},{status:failed?502:200});
     }
-    return Response.json(items.filter(b=>admin?b.status!=='deleting':b.status===states[0]).sort((a,b)=>b.created-a.created),
+    const visible=items.filter(b=>admin?b.status!=='deleting':b.status===states[0]).sort((a,b)=>b.created-a.created);
+    return Response.json(admin?visible:visible.map((b:Item)=>({id:b.id,price:b.price,description:b.description,photo:b.photo,gallery:b.gallery,status:b.status})),
       {headers:{'Cache-Control':'private, no-store'}});
   });
 }
@@ -88,6 +113,16 @@ export async function POST(req:Request){
         b.status='deleting';b.changed=now;
       }else if(b&&f.has('status')){
         const status=String(f.get('status'));if(!states.includes(status))return fail(400);
+        if(b.status===states[0]&&status!==states[0]){
+          b.exposedMs=(b.exposedMs??0)+Math.max(0,now-(b.visibleSince??b.publishedAt??b.created));
+          delete b.visibleSince;
+        }
+        if(b.status===states[1])b.exposedMs??=Math.max(0,(b.reservedAt??b.changed)-(b.publishedAt??b.created));
+        if(b.status===states[3]&&!b.publishedAt)b.exposedMs??=0;
+        if(status===states[0]&&b.status!==states[0]){
+          b.publishedAt??=b.status===states[3]?now:b.created;
+          b.visibleSince=now;
+        }
         if(status==='Резерв')b.reservedAt??=now;else delete b.reservedAt;
         if(status==='Продано')b.soldAt=now;
         b.status=status;b.changed=now;
@@ -99,19 +134,21 @@ export async function POST(req:Request){
         const total=files.length+Object.keys(gallery).length;
         if(!total||total>6||(!b&&items.length>=450)||price<1||!Number.isInteger(price)||price>999999||description.length>160)return fail(400);
         for(const file of files)if(file.size>650000||Buffer.from(await file.slice(0,3).arrayBuffer()).toString('hex')!=='ffd8ff')return fail(400);
-        for(const file of files){const k=randomUUID();gallery[k]=await media(k,file);uploads.push(k)}
+        for(const file of files){const k=randomUUID();uploads.push(k);gallery[k]=await media(k,file)}
         const fields={price,description,changed:now,gallery,photo:Object.values(gallery)[0]};
-        if(b)Object.assign(b,fields);else{const item:Item={...fields,id:randomUUID(),created:now,status:f.has('hidden')?states[3]:states[0]};items.unshift(item)}
+        if(b)Object.assign(b,fields);else{const item:Item={...fields,id:randomUUID(),created:now,exposedMs:0,...(f.has('hidden')?{}:{publishedAt:now,visibleSince:now}),status:f.has('hidden')?states[3]:states[0]};items.unshift(item)}
       }
+      const job=remove.length?{id:randomUUID(),keys:remove}:undefined;
       writing=true;
-      if(!await save(items)){await Promise.allSettled(uploads.map(k=>media(k)));return fail(409)}
-      await Promise.allSettled(remove.map(k=>media(k)));
+      if(!await save(items,job)){await discardUploads(uploads);return fail(409)}
+      const delayed=job&&!await drain(job).catch(()=>false);
+      if(delayed)console.error('Cloudinary removal queued',job.id);
       if(req.headers.get('x-return-stock')==='1' && !items.some((b:Managed)=>b.status==='Резерв'&&Date.now()-(b.reservedAt??b.changed)>=432000000)){
-        return Response.json(items.filter(b=>b.status!=='deleting').sort((a,b)=>b.created-a.created),{headers:{'Cache-Control':'private, no-store'}});
+        return Response.json(items.filter(b=>b.status!=='deleting').sort((a,b)=>b.created-a.created),{headers:{'Cache-Control':'private, no-store','X-Cleanup':delayed?'queued':'ok'}});
       }
-      return Response.json({ok:true});
+      return Response.json({ok:true},{headers:{'X-Cleanup':delayed?'queued':'ok'}});
     }catch(e){
-      if(!writing)await Promise.allSettled(uploads.map(k=>media(k)));
+      if(!writing)await discardUploads(uploads).catch(()=>console.error('Media cleanup queue unavailable'));
       const reason=e instanceof Error&&/^(Cloudinary \d+ \w+|Missing configuration|Firestore write failed)$/.test(e.message)?e.message:'storage';
       console.error('Showcase',reason);return Response.json({error:reason},{status:502});
     }
