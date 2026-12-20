@@ -17,8 +17,8 @@ async function compress(file:File){
 function StaffGallery({item}:{item:Item}){
  const [open,expand]=useState(false);
  const photos=Object.values(item.gallery||{a:item.photo});
- return <div><div className="flex overflow-x-auto snap-x snap-mandatory" style={{maxWidth:open?'100%':180,margin:'auto'}}>{photos.slice(0,open?photos.length:1).map((url,i)=><img key={url} decoding="async" loading="lazy" className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
- <button type="button" aria-expanded={open} onClick={()=>expand(!open)}>{open?'Згорнути':photos.length>1?'Усі фото · '+photos.length:'Збільшити фото'}</button></div>
+ return <div className="kg-preview" style={{gridColumn:open?'1 / -1':undefined}}><div className="flex overflow-x-auto snap-x snap-mandatory">{photos.slice(0,open?photos.length:1).map((url,i)=><img key={url} decoding="async" loading="lazy" className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
+ <button type="button" aria-expanded={open} onClick={()=>expand(!open)}>{open?'Згорнути':photos.length>1?'Усі фото · '+photos.length:'Збільшити'}</button></div>
 }
 function appleDevice(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 function localPhoto<T>(mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
@@ -134,11 +134,29 @@ export default function Page(){
  {msg&&<p role="status" className="sticky top-0 z-10 rounded-xl bg-[#faf5eb] p-3">{msg}</p>}
  {login?<form className="ko-panel" onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget))}}><label>Ключ доступу<input type="password" name="password" autoComplete="current-password" required/></label><button disabled={busy}>Увійти</button></form>:list?<>
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
- <div className="grid gap-4 sm:grid-cols-2 items-start"><section className="ko-panel">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
+ <style>{`
+.ko .kg-stock{display:grid;gap:14px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.ko .kg-stock>.ko-panel{margin:0;min-width:0}
+.ko .kg-card{display:grid;grid-template-columns:40% minmax(0,1fr);padding:12px;gap:12px;box-shadow:0 3px 12px #48341e09;overflow-wrap:anywhere}
+.ko .kg-card>*{grid-column:1/-1;min-width:0}
+.ko .kg-card .kg-preview{grid-column:1;position:relative;align-self:start}
+.ko .kg-preview button{position:absolute;bottom:5px;left:5px;width:calc(100% - 10px);background:#201f1bc9;font-size:12px;padding:5px 1px;min-height:34px;text-align:center;border-radius:9px}
+.ko .kg-preview:has([aria-expanded=true]) button{position:static;width:100%;margin-top:6px}
+.ko .kg-card .kg-info{grid-column:auto;align-self:center}
+.ko .kg-preview:has([aria-expanded=true])+.kg-info{grid-column:1/-1}
+.ko .kg-info span{display:inline-block;border-radius:20px;padding:4px 9px;font-size:12px;font-weight:600}
+.ko .kg-info h2{margin:9px 0 5px;font-size:1.55rem}
+.ko .kg-info p{font-size:14px;line-height:1.4;color:#665e54;white-space:pre-wrap}
+.ko .kg-card summary{padding:11px 0;border-block:1px solid #eee8dd;color:#415425;font-size:14px;font-weight:600}
+.ko .kg-card details[open] form{margin-top:12px}
+.ko .kg-actions{display:flex;gap:6px;flex-wrap:wrap}
+.ko .kg-actions button{flex:1 0 auto;text-align:center;padding:8px 6px;font-size:13px}
+.ko .kg-actions button:nth-child(2){background:#f2efe7;color:#463f34}
+`}</style><div className="kg-stock"><section className="ko-panel">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено під час найближчого очищення.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
- return <article key={b.id} className="ko-panel"><StaffGallery item={b}/>
- <p className="mt-3">{b.status}</p><h2>{b.price} грн</h2><p>{b.description}</p>
- <details className="my-3"><summary className="cursor-pointer">Редагувати фото й ціну</summary>{form(b)}</details>
+ return <article key={b.id} className="ko-panel kg-card"><StaffGallery item={b}/>
+ <div className="kg-info"><span style={b.status==='В наявності'?{background:'#edf4e9',color:'#365634'}:{background:'#faf0dc',color:'#815215'}}>{b.status}</span><h2>{b.price} грн</h2>{b.description&&<p>{b.description}</p>}</div>
+ <details><summary className="cursor-pointer">Редагувати фото й ціну</summary>{form(b)}</details>
  {b.status==='Резерв'&&<p>Автоматично «Продано» · {new Date((b.reservedAt??b.changed)+432000000).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'})}</p>}
- {b.owner?<a className="underline" href={'/admin?order='+b.owner+'&do=details'}>Відкрити замовлення для завершення або скасування →</a>:<div className="flex flex-wrap gap-2"><button disabled={busy} style={{background:'#387044',color:'white'}} onClick={()=>act()}>{b.status==='В наявності'?'Зарезервувати':'Повернути на вітрину'}</button><button disabled={busy} onClick={()=>{if(confirm('Букет продано? Фото буде видалено через 7 днів.')){const data=new FormData();data.set('status','Продано');void send(data,b)}}}>Продано</button><button disabled={busy} style={{background:'#b53835',color:'white'}} onClick={()=>act(true)}>Видалити</button></div>}</article>})}</div></>:<p>Завантаження…</p>}</main>
+ {b.owner?<a className="underline" href={'/admin?order='+b.owner+'&do=details'}>Відкрити замовлення для завершення або скасування →</a>:<div className="kg-actions"><button disabled={busy} style={{background:'#387044',color:'white'}} onClick={()=>act()}>{b.status==='В наявності'?'Зарезервувати':'Повернути на вітрину'}</button><button disabled={busy} onClick={()=>{if(confirm('Букет продано? Фото буде видалено через 7 днів.')){const data=new FormData();data.set('status','Продано');void send(data,b)}}}>Продано</button><button disabled={busy} style={{background:'#b53835',color:'white'}} onClick={()=>act(true)}>Видалити</button></div>}</article>})}</div></>:<p>Завантаження…</p>}</main>
 }
