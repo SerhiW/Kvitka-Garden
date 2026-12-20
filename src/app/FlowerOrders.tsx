@@ -44,6 +44,18 @@ function kyivDate(offset: number) {
   return new Date(Date.UTC(part('year'), part('month') - 1, part('day') + offset)).toISOString().slice(0, 10);
 }
 
+function useKyivDay(){
+  const [today,setToday]=useState(()=>kyivDate(0));
+  useEffect(()=>{
+    const sync=()=>setToday(kyivDate(0));
+    const timer=window.setInterval(sync,15000);
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('focus',sync);
+    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',sync);window.removeEventListener('focus',sync)};
+  },[]);
+  return today;
+}
+const phonePattern='(?=(?:[^0-9]*[0-9]){7})[+]?[0-9 \\(\\)\\-]{7,30}';
 const paymentPurpose = 'За квіти для найдорожчих';
 const contactStorageKey = 'kvitka-order-contact';
 const customerDefaults: Details = { method: 'delivery', recipientType: 'self' };
@@ -54,7 +66,10 @@ type ChangeDetail = (key: keyof Details, value: string) => void;
 
 function changeFormDetail(details: Details, key: keyof Details, value: string): Details {
   const updated = { ...details, [key]: value };
-  if (key === 'address') delete updated.addressExtra;
+  if(key==='address'&&value!==details.address){delete updated.addressExtra;delete updated.mapPin}
+  if(key==='addressExtra'&&value!==details.addressExtra)delete updated.mapPin;
+  if(key==='method'&&value==='pickup'){delete updated.deliveryFee;delete updated.mapPin;delete updated.addressToConfirm}
+  if(key==='addressToConfirm'&&value==='yes')delete updated.mapPin;
   if (key === 'recipientType' && value === 'self') delete updated.addressToConfirm;
   return updated;
 }
@@ -71,7 +86,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
   const delivery = details.method === 'delivery';
   const otherRecipient = details.recipientType === 'other';
   const confirmAddress = otherRecipient && details.addressToConfirm === 'yes';
-  const today = kyivDate(0);
+  const today = useKyivDay();
   const tomorrow = kyivDate(1);
 
   const pin = showPin || Boolean(details.mapPin);
@@ -83,7 +98,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
         <label>Ім’я або Instagram<input value={details.name || ''} maxLength={100} autoComplete="name"
           placeholder="@username або ім’я" onChange={e => change('name', e.target.value)} /></label>
         <label>Номер телефону<input type="tel" value={details.phone || ''} maxLength={30}
-          autoComplete="tel" required={phoneRequired} pattern=".*[0-9].*" onChange={e => change('phone', e.target.value)} /></label>
+          autoComplete="tel" required={phoneRequired} pattern={phonePattern} title="Введіть номер телефону, щонайменше 7 цифр" onChange={e => change('phone', e.target.value)} /></label>
       </div>
       {contactOptions}
     </section>
@@ -111,7 +126,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
             <label>Ім’я отримувача<input value={details.recipient || ''} maxLength={100}
               onChange={e => change('recipient', e.target.value)} /></label>
             <label>Телефон отримувача<input type="tel" value={details.recipientPhone || ''} maxLength={30}
-              required={phoneRequired && confirmAddress}
+              required={phoneRequired && confirmAddress} pattern={phonePattern} title="Введіть номер телефону, щонайменше 7 цифр"
               onChange={e => change('recipientPhone', e.target.value)} /></label>
           </div>}
         </fieldset>
@@ -125,7 +140,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
           </p> : <>
             <label>Повна адреса<textarea rows={2} autoComplete="street-address" aria-describedby={addressHint}
               value={[details.address, details.addressExtra].filter(Boolean).join(', ')}
-              maxLength={deliveryAddressLimit} onChange={e => change('address', e.target.value)} /></label>
+              maxLength={deliveryAddressLimit} onChange={e => {if(details.mapPin)setShowPin(false);change('address', e.target.value)}} /></label>
             <p id={addressHint} className="ko-form-note">
               Населений пункт, вулиця, будинок. За потреби додайте квартиру, під’їзд і поверх.
             </p>
@@ -133,7 +148,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
               setShowPin(e.target.checked);
               if (!e.target.checked) change('mapPin', '');
             }} /> Позначити місце доставки на карті</label>
-            {pin && <OrderMap value={details.mapPin || ''} change={url => change('mapPin', url)} />}
+            {pin && <OrderMap key={details.mapPin?"marked":"empty"} value={details.mapPin || ''} change={url => change('mapPin', url)} />}
           </>}
         </fieldset>
       </> : <fieldset>
@@ -169,7 +184,7 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
           <option value="">—</option>
           {hours.map(value => <option key={value}>{value}</option>)}
         </select></label>
-        <label>Хвилини<select value={minute} onChange={e => change('time', e.target.value ? (hour || '12') + ':' + e.target.value : '')}>
+        <label>Хвилини<select disabled={!hour} value={minute} onChange={e => change('time', hour && e.target.value ? hour + ':' + e.target.value : '')}>
           <option value="">—</option>
           {availableMinutes.map(value => <option key={value}>{value}</option>)}
         </select></label>
@@ -287,6 +302,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if(details.date&&details.date<kyivDate(0)){setError('Оберіть сьогоднішню або майбутню дату.');return}
     if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) {
       setError('Бюджет «від» має бути меншим або дорівнювати бюджету «до».');
       return;
@@ -397,11 +413,12 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
                 <h3>Доставка</h3>
                 <p>Якщо потрібна доставка, перед оплатою уточніть, будь ласка, її вартість з нами в чаті.</p>
               </div>}
-              {(!details.bouquet?.startsWith('Вітрина №') || !!details.orderTotal) && <div>
+              { (!details.bouquet?.startsWith('Вітрина №') || !!details.orderTotal) && <div>
                 <h3>Вартість букета</h3>
                 <p>{details.orderTotal ? <strong>{details.orderTotal} грн</strong> : 'Вартість букета повідомимо в чаті.'}</p>
               </div>}
               <div>
+                {details.method==='delivery'&&details.deliveryFee&&<><p>Доставка · {details.deliveryFee} грн</p>{total(details)!==null&&<p><strong>Разом {money.format(total(details)!)}</strong></p>}</>}
                 <h3>Призначення платежу</h3>
                 <p>{paymentPurpose}</p>
               </div>
@@ -441,6 +458,10 @@ function AdminFields({ details, change, phoneRequired }: {
   return <>
     <CustomerFields details={details} change={change} phoneRequired={phoneRequired} allowPast />
     <OrderCardFields details={details} change={change} />
+    <section><h2>Вартість</h2><div className="ko-grid">
+      <label>Букет, грн<input type="number" inputMode="decimal" step="0.01" min="0" max="99999999.99" value={details.orderTotal??''} onChange={e=>change('orderTotal',e.target.value)}/></label>
+      {details.method==='delivery'&&<label>Доставка, грн<input type="number" inputMode="decimal" step="0.01" min="0" max="99999999.99" placeholder="0 для безкоштовної" value={details.deliveryFee??''} onChange={e=>change('deliveryFee',e.target.value)}/></label>}
+    </div><p>{total(details)===null?'Загальна сума потребує уточнення':'Разом '+money.format(total(details)!)}</p></section>
   </>;
 }
 
@@ -454,8 +475,9 @@ function OrderDetailRows({ order, change, classify, editing }: {
     </div>;
   }
   const { details } = order;
-  const [dueDraft, setDueDraft] = useState<string | null>(null);
-  const [dueError, setDueError] = useState('');
+  const completeAmount=total(details);
+  const [dueDraft,setDueDraft]=useState<string|null>(null);
+  const [dueError,setDueError]=useState('');
   const remaining = balance(order);
   const choices: Partial<Record<keyof Details, Record<string, string>>> = {
     method: { delivery: 'Доставка', pickup: 'Самовивіз' },
@@ -493,7 +515,12 @@ function OrderDetailRows({ order, change, classify, editing }: {
               <input type={type} maxLength={limit} value={value} onChange={event => change(key, event.target.value)} />}
           </label>);
     })}
-    {row('due', 'До оплати', remaining === null ? '—' : money.format(remaining), order.payment !== 'paid' && <div>
+    {(['orderTotal','deliveryFee'] as const).filter(k=>k==='orderTotal'||details.method==='delivery').map(k=>
+      row(k,k==='orderTotal'?'Букет':'Доставка',details[k]?details[k]+' грн':'Уточнити',
+        <input aria-label={k==='orderTotal'?'Ціна букета, грн':'Вартість доставки, грн'} type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01"
+         placeholder={k==='deliveryFee'?'0 для безкоштовної':'Ціна'} value={details[k]??''} onChange={e=>change(k,e.target.value)}/>))}
+    {row('total','Разом',completeAmount===null?'Потребує уточнення':money.format(completeAmount))}
+    {row('due', 'До оплати', remaining === null ? 'Потребує уточнення' : money.format(remaining), order.payment !== 'paid' && (details.method!=='delivery'||!!details.deliveryFee) && <div>
       <label><span className="ko-visually-hidden">До оплати, грн</span><input type="number" min="0" step="0.01" max="99999999.99"
         value={dueDraft ?? remaining ?? ''} onChange={event => { setDueDraft(event.target.value); setDueError(''); }}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
@@ -555,7 +582,7 @@ function QuickRemoval(){
  const review=useRef<HTMLDialogElement>(null);
  async function load(){
   lock(true);fail('');say('');
-  try{const res=await fetch('/api/showcase',{cache:'no-store'});if(!res.ok)throw Error();const rows=await res.json();if(!Array.isArray(rows))throw Error();setList(rows);pick([])}catch{fail('Не вдалося завантажити вітрину.')}
+  try{const res=await fetch('/api/showcase?admin=1',{cache:'no-store'});if(!res.ok)throw Error();const rows=await res.json();if(!Array.isArray(rows))throw Error();setList(rows.filter(item=>item.status==='В наявності'));pick([])}catch{fail('Не вдалося завантажити вітрину.')}
   finally{lock(false)}
  }
  useEffect(()=>{void load()},[]);
@@ -602,6 +629,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const stockPanel=useRef<HTMLDivElement>(null);
   const [cameraReady,readyCamera]=useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [report,setReport]=useState<{views:number;orders:number;sold:number;averageHours:number|null}|null>(null);
   const [stats, setStats] = useState<Daily[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
@@ -628,9 +656,16 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const paymentDialog = useRef<HTMLDialogElement>(null);
   const [paymentId, setPaymentId] = useState('');
   const paymentOrder = orders.find(order => order.id === paymentId);
-  const today = kyivDate(0);
+  const today = useKyivDay();
   const snapshot = JSON.stringify(selected);
   const dirty = Boolean(selected && snapshot !== baseline);
+  const lastDay=useRef(today);
+  useEffect(()=>{
+    const old=lastDay.current;
+    if(old===today)return;
+    lastDay.current=today;
+    setFilter(prev=>prev.length===1&&prev[0]===old?[today]:prev);
+  },[today]);
   const syncedAt = useRef(0);
   const booked = useMemo(()=>orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled'),[orders]);
   const shown = useMemo(()=>orders.filter(order => order.id === selected?.id ||
@@ -734,6 +769,9 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   useEffect(() => {
     if (!selected || !dirty || busy || saveFailed) return;
     const draft = selected;
+    if([draft.details.phone,draft.details.recipientPhone].some(p=>p&&!new RegExp('^'+phonePattern+'$').test(p))){
+      setError('Перевірте телефон. Потрібно щонайменше 7 цифр.');setSaveFailed(true);return;
+    }
     const timer = window.setTimeout(async () => {
       setBusy(true);
       setError('');
@@ -803,10 +841,11 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
 
   function changeOrder(order: Order, action: 'complete' | 'delete' | 'cancel' | 'confirm') {
     if (dirty || busy) return;
-    if(action==='cancel'&&!window.confirm('Скасувати замовлення? Активний резерв повернеться на вітрину.'))return;
+    if (action==='cancel'&&!window.confirm('Скасувати замовлення? Активний резерв повернеться на вітрину.'))return;
     if (action === 'delete' && !window.confirm('Видалити це замовлення назавжди? Його буде вилучено зі статистики, а наступні номери зменшаться на один.')) return;
     void run(async () => {
       await api({ action, id: order.id, revision: order.revision });
+      if(action!=='confirm'&&order.details.bouquet?.startsWith('Вітрина №'))window.dispatchEvent(new Event('kvitka-stock-changed'));
       if (selected?.id === order.id) setSelected(null);
       if (selected?.id === order.id) detailsDialog.current?.close();
       await refresh();
@@ -903,7 +942,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
         {tab===5&&<QuickRemoval/>}
-        <div ref={stockPanel} hidden={tab!==3} className="kg-stock">{inventory}</div>
+        <div ref={stockPanel} data-inventory-panel hidden={tab!==3} className="kg-stock">{inventory}</div>
       </>}
       <div hidden={mobile&&tab!==1}><div className="ko-admin-create">
         <div className="ko-actions">
@@ -931,7 +970,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       <div hidden={mobile&&tab!==1}>
       <section className="ko-panel">
         <h2>Календар замовлень</h2>
-        <Calendar selected={filter} select={setFilter} orders={booked} today={today} />
+        <Calendar key={today.slice(0,7)} selected={filter} select={setFilter} orders={booked} today={today} />
         {orders.some(order => !order.details.date) && <label className="ko-check">
           <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
         </label>}
@@ -982,7 +1021,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         </div>
         {error && <p className="ko-error" role="alert">{error}</p>}
         {selected && <>
-              <OrderDetailRows key={selected.id} order={selected} classify={edit} editing={editingDetails} change={(key, value) => edit({ details: { ...selected.details, [key]: value } })} />
+              <OrderDetailRows key={selected.id} order={selected} classify={edit} editing={editingDetails} change={(key, value) => edit({ details: changeFormDetail(selected.details,key,value) })} />
               {selected.share_token && <label>Посилання для клієнта<input readOnly
                 value={share(selected.share_token)} onFocus={event => event.currentTarget.select()} /></label>}
               {selected.stage !== 'completed' && selected.stage !== 'cancelled' && selected.stage !== 'draft' &&
@@ -1001,6 +1040,14 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       <dialog ref={statistics} className="ko-stats-dialog" aria-labelledby="ko-sales-heading">
         <button type="button" onClick={() => statistics.current?.close()}>Закрити</button>
         <SalesStats rows={stats} today={today} />
+        <section className="ko-panel"><h3>Вітрина · за весь час</h3>
+        {report?<><div className="ko-dashboard-grid">
+          <div>Перегляди<strong>{report.views}</strong></div>
+          <div>Замовлення з вітрини<strong>{report.orders}</strong></div>
+          <div>Конверсія<strong>{report.views?(100*report.orders/report.views).toLocaleString('uk-UA',{maximumFractionDigits:2})+' %':'—'}</strong></div>
+          <div>Продані букети<strong>{report.sold}</strong></div>
+          <div>Середній час на вітрині до продажу<strong>{report.averageHours===null?'—':report.averageHours>=24?(report.averageHours/24).toFixed(1)+' дн.':report.averageHours.toFixed(1)+' год'}</strong></div>
+        </div><small>Конверсія — частка замовлень від переглядів. Продажі включають ручні та автоматичні позначки «Продано».</small></>:<p>Дані вітрини тимчасово недоступні.</p>}</section>
       </dialog>
       <dialog ref={historyDialog} className="ko-stats-dialog ko-payment-dialog" aria-labelledby="ko-history-heading">
         <h2 id="ko-history-heading">Історія</h2>
@@ -1027,7 +1074,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         <button type="button" onClick={() => historyDialog.current?.showModal()}>Історія</button>
         <button type="button" disabled={busy} onClick={() => void run(async () => {
           const data = await api(undefined, true);
-          setStats(data.stats);
+          setStats(data.stats);setReport(data.showcase??null);
           statistics.current?.showModal();
         })}>Статистика продажів</button>
       </div>
