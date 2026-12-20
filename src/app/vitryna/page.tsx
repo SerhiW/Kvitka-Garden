@@ -5,13 +5,11 @@ import type {Bouquet} from '../shelf';
 type Item=Bouquet & {publishedAt?:number;visibleSince?:number;exposedMs?:number;owner?:string;reservedAt?:number;gallery?:Record<string,string>};
 const ukDate=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric'});
 function ageLabel(item:Item,now:number){
- const start=item.visibleSince??item.publishedAt??item.created;
- const past=item.exposedMs??(item.status==='Резерв'?Math.max(0,(item.reservedAt??item.changed)-start):0);
- const ms=past+(item.status==='В наявності'?Math.max(0,now-start):0);
- if(item.status==='Приховано'&&!past)return 'Ще не опубліковано';
- const n=Math.floor(ms/86400000);
+ const minutes=Math.max(0,Math.floor((now-item.created)/60000));
+ const n=Math.floor(minutes/1440);
+ const hours=Math.floor(minutes/60)%24;
  const word=n%100>=11&&n%100<=14?'днів':n%10===1?'день':n%10>=2&&n%10<=4?'дні':'днів';
- return 'На вітрині · '+(n?n+' '+word:'менше доби');
+ return 'Вік · '+(n?n+' '+word+' ':'')+(hours?hours+' год ':'')+(minutes%60||!minutes?minutes%60+' хв':'').trim();
 }
 async function compress(file:File){
  if(navigator.userAgent.includes('KvitkaNative/3')&&file.type==='image/jpeg'&&file.size>0&&file.size<640000&&file.name.startsWith('Kvitka-'))return file;
@@ -106,18 +104,21 @@ function Photos({edit}:{edit:boolean}){
  function acceptFiles(picked:File[],camera:boolean){camera=camera&&!appleDevice();if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:preview(file)}))])}
  return <div ref={wrap} data-kv-count={files.length} className="mb-4">
  {files.length>0&&<p role="status" style={{padding:'8px 0'}}>Додано фото · {files.length} із 6</p>}
- <button type="button" data-new-camera={edit?undefined:'yes'} onClick={()=>gallery.current?.click()} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
+ <button type="button" aria-label={edit?undefined:"Вибрати фото букета"} data-new-camera={edit?undefined:'yes'} onClick={()=>gallery.current?.click()} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
  {files.length>0&&!edit&&<img className="absolute inset-0 h-full w-full object-cover" src={files[files.length-1].url} alt="Попередній перегляд" onError={()=>note("Не вдалося відкрити знімок. Виберіть його з альбому Kvitka.")}/>}
- <span className="relative flex flex-col items-center gap-2 rounded-xl bg-[#f9f6ef]/95 p-3"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M3 17l5-5 4 4 3-3 6 6M19 2v6m-3-3h6"/><circle cx="9" cy="8.5" r="1.5"/></svg>{!edit&&!files.length&&<strong>Додати букет</strong>}{files.length?'Додати ще з галереї':'Вибрати з галереї'}</span>
+ <span className="relative flex flex-col items-center gap-2 rounded-xl bg-[#f9f6ef]/95 p-3"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M3 17l5-5 4 4 3-3 6 6M19 2v6m-3-3h6"/><circle cx="9" cy="8.5" r="1.5"/></svg>{edit&&(files.length?'Додати ще з галереї':'Вибрати з галереї')}</span>
  </button>
+ {!edit&&<div className="kg-add-info"><small>До 6 фото</small><h2>Додати букет</h2><p>{files.length?'Вкажіть ціну й додайте опис за бажанням.':'Виберіть фото з галереї або зробіть знімок.'}</p></div>}
  <input ref={native} hidden style={{display:'none'}} aria-label="Камера телефону" type="file" accept="image/*" capture="environment" onChange={e=>add(e.currentTarget)}/>
+ <div className={edit?undefined:"kg-capture"}>
  {android&&<button style={{width:'100%',marginBottom:12}} type="button" onClick={()=>native.current?.click()}>Системна камера</button>}
  <dialog ref={modal} onClose={stop} aria-label="Камера" style={{margin:'auto',background:'#111',width:'96vw',borderRadius:16,padding:10}}><video ref={video} muted autoPlay playsInline style={{width:'100%',maxHeight:'72dvh',objectFit:'contain'}}/><div className="flex justify-center gap-3 mt-2"><button type="button" onClick={()=>modal.current?.close()}>Закрити</button><button type="button" disabled={shooting} onClick={shoot}>Зняти</button></div></dialog>
  <input hidden ref={gallery} onClick={targetAndroid} aria-label="Вибрати з галереї" style={{display:'none'}} type="file" multiple accept="image/*" onChange={e=>add(e.currentTarget)}/>
- <button type="button" onClick={launch} style={{display:'flex',alignItems:'center',justifyContent:'center',gap:7,margin:'0 auto 12px',fontSize:14,background:'transparent',color:'#415425',border:'1px solid #d9d9cc'}}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Зробити фото</button>
+ <button type="button" onClick={launch} style={{display:'flex',alignItems:'center',justifyContent:'center',gap:7,margin:'0 auto 12px',fontSize:14,background:'transparent',color:'#415425',border:'1px solid #d9d9cc'}}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Зробити фото</button></div>
+ {!edit&&<button type="button" className="kg-pick" onClick={()=>gallery.current?.click()}>{files.length?"Додати ще з галереї":"Вибрати з галереї"}</button>}
  <div className="flex flex-wrap gap-2">{files.map((item,i)=><button type="button" key={item.url} aria-label={'Прибрати фото '+(i+1)} style={{padding:0,position:'relative'}} onClick={()=>{URL.revokeObjectURL(item.url);previews.current.delete(item.url);update(files.filter(f=>f!==item))}}><img src={item.url} alt="" className="h-16 w-16 rounded-lg object-cover"/><span className="absolute right-0 top-0 bg-black/60 px-1 text-white">×</span></button>)}</div>
  {files.some(item=>item.camera)&&<div className="my-3 space-y-2"><p className="text-sm">Перевірте «Завантаження» або поширте оригінал. На вітрину піде лише стиснена копія.</p>{files.map(({camera,file,url},i)=>camera&&<div key={url} className="flex flex-wrap gap-2"><button type="button" onClick={()=>void share(file,url)}>Поширити оригінал {i+1}</button><button type="button" onClick={()=>download(file,url)}>Завантажити оригінал</button></div>)}</div>}
- {error?<p role="alert">{error}</p>:<small>До 6 фото</small>}
+ {error?<p role="alert">{error}</p>:edit&&<small>До 6 фото</small>}
  </div>
 }
 export default function Page(){
@@ -206,6 +207,21 @@ export default function Page(){
  <style>{`
 .ko .kg-stock{display:grid;gap:14px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .ko .kg-stock>.ko-panel{margin:0;min-width:0}
+.ko .kg-add{padding:12px;box-shadow:0 3px 12px #48341e09}
+.ko .kg-add [data-kv-count]{display:grid;grid-template-columns:40% minmax(0,1fr);gap:12px;margin:0}
+.ko .kg-add [data-kv-count]>*{grid-column:1/-1;min-width:0}
+.ko .kg-add [data-kv-count]>[data-new-camera]{grid-area:1/1;margin:0!important;align-self:start}
+.ko .kg-add [data-kv-count]>.kg-add-info{grid-area:1/2;align-self:center}
+.ko .kg-add-info h2{font-size:clamp(19px,5.6vw,24px);margin:8px 0 5px;color:#354b34}
+.ko .kg-add-info small{font-size:12px;background:#f5f0e7;border-radius:20px;padding:4px 9px;color:#705c43}
+.ko .kg-add-info p{font-size:14px;line-height:1.4;color:#665e54}
+.ko .kg-add .kg-capture{display:flex;gap:6px;border-block:1px solid #eee8dd}
+.ko .kg-add .kg-capture>button{width:auto!important;flex:1;margin:0!important;background:transparent!important;color:#415425!important;border:none!important;font-size:14px;text-align:center;padding:5px}
+.ko .kg-add .kg-pick{width:100%;text-align:center;font-weight:600;font-size:14px;background:#387044}
+.ko .kg-add [data-kv-count]>.flex:empty,.ko .kg-add form:has([data-kv-count="0"])>label,.ko .kg-add form:has([data-kv-count="0"])>button{display:none}
+.ko .kg-add [data-kv-count]:not([data-kv-count="0"]){margin-bottom:12px}
+.ko .kg-add [data-kv-count]:not([data-kv-count="0"]) [data-new-camera] span{display:none}
+.ko .kg-add form>button{width:100%;text-align:center}
 .ko .kg-card{display:grid;grid-template-columns:40% minmax(0,1fr);padding:12px;gap:12px;box-shadow:0 3px 12px #48341e09;overflow-wrap:anywhere}
 .ko .kg-card>*{grid-column:1/-1;min-width:0}
 .ko .kg-card .kg-preview{grid-column:1;position:relative;align-self:start}
@@ -221,7 +237,7 @@ export default function Page(){
 .ko .kg-actions{display:flex;gap:6px;flex-wrap:wrap}
 .ko .kg-actions button{flex:1 0 auto;text-align:center;padding:8px 6px;font-size:13px}
 .ko .kg-actions button:nth-child(2){background:#f2efe7;color:#463f34}
-`}</style><div className="kg-stock"><section className="ko-panel">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
+`}</style><div className="kg-stock"><section className="ko-panel kg-add">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено під час найближчого очищення.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
  return <article key={b.id} className="ko-panel kg-card"><StaffGallery item={b}/>
  <div className="kg-info"><span style={b.status==='В наявності'?{background:'#edf4e9',color:'#365634'}:{background:'#faf0dc',color:'#815215'}}>{b.status}</span><h2>{b.price} грн</h2>{b.description&&<p>{b.description}</p>}
