@@ -2,7 +2,17 @@
 import '../flower-orders.css';
 import {useState,useEffect,useRef} from 'react';
 import type {Bouquet} from '../shelf';
-type Item=Bouquet & {owner?:string;reservedAt?:number;gallery?:Record<string,string>};
+type Item=Bouquet & {publishedAt?:number;visibleSince?:number;exposedMs?:number;owner?:string;reservedAt?:number;gallery?:Record<string,string>};
+const ukDate=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric'});
+function ageLabel(item:Item,now:number){
+ const start=item.visibleSince??item.publishedAt??item.created;
+ const past=item.exposedMs??(item.status==='Резерв'?Math.max(0,(item.reservedAt??item.changed)-start):0);
+ const ms=past+(item.status==='В наявності'?Math.max(0,now-start):0);
+ if(item.status==='Приховано'&&!past)return 'Ще не опубліковано';
+ const n=Math.floor(ms/86400000);
+ const word=n%100>=11&&n%100<=14?'днів':n%10===1?'день':n%10>=2&&n%10<=4?'дні':'днів';
+ return 'На вітрині · '+(n?n+' '+word:'менше доби');
+}
 async function compress(file:File){
  if(navigator.userAgent.includes('KvitkaNative/3')&&file.type==='image/jpeg'&&file.size>0&&file.size<640000&&file.name.startsWith('Kvitka-'))return file;
  const img=new Image(),url=URL.createObjectURL(file);
@@ -50,6 +60,9 @@ function Photos({edit}:{edit:boolean}){
  const [files,update]=useState<{file:File,url:string,camera:boolean}[]>([]);
  const [error,note]=useState('');
  const gallery=useRef<HTMLInputElement>(null),wrap=useRef<HTMLDivElement>(null),video=useRef<HTMLVideoElement>(null),modal=useRef<HTMLDialogElement>(null),native=useRef<HTMLInputElement>(null);
+ const previews=useRef(new Set<string>());
+ function preview(file:File){const url=URL.createObjectURL(file);previews.current.add(url);return url}
+ useEffect(()=>{const urls=previews.current;return()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls.clear()}},[]);
  const stream=useRef<MediaStream|null>(null);
  const [android,setAndroid]=useState(false),[shooting,setShooting]=useState(false);
  function stop(){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null}
@@ -68,7 +81,8 @@ function Photos({edit}:{edit:boolean}){
  return new File([blob],'Kvitka-'+key+'-'+i+'.jpg',{type:'image/jpeg'});
  }));
  if(!box?.isConnected||Number(box.dataset.kvCount)!==start)return;
- update(previous=>previous.length!==start?previous:[...previous,...recovered.slice(0,6-start).map(file=>({file,camera:false,url:URL.createObjectURL(file)}))]);
+ const recoveredFiles=recovered.slice(0,6-start).map(file=>({file,camera:false,url:preview(file)}));
+ update(previous=>previous.length!==start?previous:[...previous,...recoveredFiles]);
  note('');box.scrollIntoView({block:'start'});
  }catch{note('Не вдалося відновити знімок. Виберіть його з альбому Kvitka.')}
  }
@@ -89,7 +103,7 @@ function Photos({edit}:{edit:boolean}){
  function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
  async function share(file:File,url:string){try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e instanceof Error&&e.name==='AbortError')return}download(file,url)}
  function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);if(!picked.length)return;input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
- function acceptFiles(picked:File[],camera:boolean){camera=camera&&!appleDevice();if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:URL.createObjectURL(file)}))])}
+ function acceptFiles(picked:File[],camera:boolean){camera=camera&&!appleDevice();if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:preview(file)}))])}
  return <div ref={wrap} data-kv-count={files.length} className="mb-4">
  {files.length>0&&<p role="status" style={{padding:'8px 0'}}>Додано фото · {files.length} із 6</p>}
  <button type="button" data-new-camera={edit?undefined:'yes'} onClick={()=>gallery.current?.click()} style={{width:'100%',color:'#292e22',marginBottom:12,display:'flex',position:'relative',aspectRatio:edit?'auto':'4/5',alignItems:'center',justifyContent:'center',flexDirection:'column',background:'#f9f6ef',border:'1px dashed #ad9f89',borderRadius:16,overflow:'hidden',cursor:'pointer',padding:edit?12:0}}>
@@ -101,16 +115,66 @@ function Photos({edit}:{edit:boolean}){
  <dialog ref={modal} onClose={stop} aria-label="Камера" style={{margin:'auto',background:'#111',width:'96vw',borderRadius:16,padding:10}}><video ref={video} muted autoPlay playsInline style={{width:'100%',maxHeight:'72dvh',objectFit:'contain'}}/><div className="flex justify-center gap-3 mt-2"><button type="button" onClick={()=>modal.current?.close()}>Закрити</button><button type="button" disabled={shooting} onClick={shoot}>Зняти</button></div></dialog>
  <input hidden ref={gallery} onClick={targetAndroid} aria-label="Вибрати з галереї" style={{display:'none'}} type="file" multiple accept="image/*" onChange={e=>add(e.currentTarget)}/>
  <button type="button" onClick={launch} style={{display:'flex',alignItems:'center',justifyContent:'center',gap:7,margin:'0 auto 12px',fontSize:14,background:'transparent',color:'#415425',border:'1px solid #d9d9cc'}}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Зробити фото</button>
- <div className="flex flex-wrap gap-2">{files.map((item,i)=><button type="button" key={item.url} aria-label={'Прибрати фото '+(i+1)} style={{padding:0,position:'relative'}} onClick={()=>{URL.revokeObjectURL(item.url);update(files.filter(f=>f!==item))}}><img src={item.url} alt="" className="h-16 w-16 rounded-lg object-cover"/><span className="absolute right-0 top-0 bg-black/60 px-1 text-white">×</span></button>)}</div>
+ <div className="flex flex-wrap gap-2">{files.map((item,i)=><button type="button" key={item.url} aria-label={'Прибрати фото '+(i+1)} style={{padding:0,position:'relative'}} onClick={()=>{URL.revokeObjectURL(item.url);previews.current.delete(item.url);update(files.filter(f=>f!==item))}}><img src={item.url} alt="" className="h-16 w-16 rounded-lg object-cover"/><span className="absolute right-0 top-0 bg-black/60 px-1 text-white">×</span></button>)}</div>
  {files.some(item=>item.camera)&&<div className="my-3 space-y-2"><p className="text-sm">Перевірте «Завантаження» або поширте оригінал. На вітрину піде лише стиснена копія.</p>{files.map(({camera,file,url},i)=>camera&&<div key={url} className="flex flex-wrap gap-2"><button type="button" onClick={()=>void share(file,url)}>Поширити оригінал {i+1}</button><button type="button" onClick={()=>download(file,url)}>Завантажити оригінал</button></div>)}</div>}
  {error?<p role="alert">{error}</p>:<small>До 6 фото</small>}
  </div>
 }
 export default function Page(){
  const [list,set]=useState<Item[]>(),[login,auth]=useState(false),[busy,lock]=useState(false),[msg,say]=useState(''),[version,bump]=useState(0);
- async function load(){const res=await fetch('/api/showcase?admin=1',{cache:'no-store'});if(res.status===403){auth(true);set(undefined);return}if(!res.ok)throw Error();set(await res.json());auth(false)}
- useEffect(()=>{function refresh(){load().catch(()=>say('Помилка завантаження. Оновіть сторінку.'))}refresh();window.addEventListener('kvitka-stock-changed',refresh);return()=>window.removeEventListener('kvitka-stock-changed',refresh)},[]);
+ const [clock,tick]=useState(()=>Date.now());
+ const root=useRef<HTMLElement>(null),generation=useRef(0),saving=useRef(false);
+ const edits=useRef(new Set<string>());
+ const [stale,warnStale]=useState(false);
+ function accept(rows:Item[]){
+   const dirty=edits.current;
+   if(!dirty.size){set(rows);warnStale(false);return}
+   const byId=new Map(rows.map(x=>[x.id,x]));
+   const conflicts=(list??[]).filter(x=>dirty.has(x.id)&&byId.get(x.id)?.changed!==x.changed);
+   warnStale(conflicts.length>0);
+   for(const x of conflicts)byId.set(x.id,x);
+   set([...byId.values()]);
+ }
+ async function load(){
+   const id=++generation.current;
+   const res=await fetch('/api/showcase?admin=1',{cache:'no-store'});
+   if(id!==generation.current)return;
+   if(res.status===403){auth(true);set(undefined);return}
+   if(!res.ok)throw Error();
+   const rows=await res.json();
+   if(id===generation.current){accept(rows);auth(false);tick(Date.now())}
+ }
+ const latest=useRef(load);
+ useEffect(()=>{latest.current=load});
+ useEffect(()=>{
+   const panel=root.current?.closest('[data-inventory-panel]')||root.current?.parentElement;
+   let last=0;
+   function refresh(){
+     if(saving.current)return;
+     last=Date.now();
+     latest.current().catch(()=>say('Не вдалося оновити вітрину. Повторіть спробу.'));
+   }
+   function visible(){
+     if(!document.hidden&&root.current?.getClientRects().length){
+       tick(Date.now());
+       if(Date.now()-last>1500)refresh();
+     }
+   }
+   refresh();
+   const wake=()=>{if(Date.now()-last>60000)visible()};
+   window.addEventListener('pointerdown',wake,{passive:true});
+   window.addEventListener('scroll',wake,{passive:true});
+   const watch=new MutationObserver(visible);
+   if(panel)watch.observe(panel,{attributes:true,attributeFilter:['hidden']});
+   const minute=window.setInterval(()=>{if(!document.hidden&&root.current?.getClientRects().length)tick(Date.now())},60000);
+   window.addEventListener('focus',visible);
+   document.addEventListener('visibilitychange',visible);
+   window.addEventListener('kvitka-stock-changed',refresh);
+   return()=>{generation.current++;watch.disconnect();clearInterval(minute);window.removeEventListener('pointerdown',wake);window.removeEventListener('scroll',wake);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);window.removeEventListener('kvitka-stock-changed',refresh)}
+ },[]);
  async function send(f:FormData,b?:Item){
+ if(saving.current)return;
+ saving.current=true;generation.current++;
  lock(true);say('Зберігаємо…');try{
  if(login){const res=await fetch('/api/flower-orders',{method:'POST',headers:{'content-type':'application/json','x-kvitka-request':'1'},body:JSON.stringify({action:'login',password:f.get('password'),remember:f.has('remember')})});if(!res.ok){say('Перевірте ключ доступу');return}await load();say('');return}
  if(b){f.set('id',b.id);f.set('changed',String(b.changed))}
@@ -118,12 +182,14 @@ export default function Page(){
  if(f.has('price')){const count=files.length+(b?Object.keys(b.gallery||{a:1}).length:0)-f.getAll('remove').length;if(count<1||count>6){say('Залиште від 1 до 6 фото.');return}}
  for(const file of files){try{f.append('photo',await compress(file),'bouquet.jpg')}catch{say('Не вдалося стиснути фото. Виберіть JPEG або PNG.');return}}
  const res=await fetch('/api/showcase',{method:'POST',headers:{'x-showcase':'1','x-return-stock':'1'},body:f});
- if(!res.ok){const info=await res.json().catch(()=>({}));say(res.status===403?'Увійдіть повторно':res.status===409?'Букет змінився. Оновіть сторінку.':res.status===413?'Фото завеликі':res.status===400?'Перевірте ціну й кількість фото.':info.error==='Cloudinary 403 permissions'?'Cloudinary заборонив додавати фото. Перевірте права ключа Kvitka Showcase.':'Помилка збереження · '+(info.error||res.status));if(res.status===403)auth(true);return}
- say('Збережено');if(!b)bump(x=>x+1);
+ if(!res.ok){const info=await res.json().catch(()=>({}));say(res.status===403?'Увійдіть повторно':res.status===409?'Букет змінився. Оновіть сторінку.':res.status===413?'Фото завеликі':res.status===400?'Перевірте ціну й кількість фото.':info.error==='Cloudinary 403 permissions'?'Cloudinary заборонив додавати фото. Перевірте права ключа Kvitka Showcase.':'Помилка збереження · '+(info.error||res.status));if(res.status===403)auth(true);if(res.status===409)await load();return}
+ if(b)edits.current.delete(b.id);
+ say(res.headers.get('X-Cleanup')==='queued'?'Збережено. Видалення старих фото буде повторено автоматично.':'Збережено');if(!b)bump(x=>x+1);
  const saved=await res.json().catch(()=>null);
- if(Array.isArray(saved))set(saved);else await load();
- }catch{say('Перевірте зв’язок і оновіть сторінку перед повтором.')}finally{lock(false)}}
- function form(b?:Item){return <form key={b?.changed||version} onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget),b)}}>
+ if(Array.isArray(saved)){accept(saved);tick(Date.now())}else await load();
+ window.dispatchEvent(new Event('kvitka-stock-changed'));
+ }catch{say('Перевірте зв’язок і оновіть сторінку перед повтором.')}finally{saving.current=false;lock(false)}}
+ function form(b?:Item){return <form onChange={()=>{if(b)edits.current.add(b.id)}} key={b?.changed||version} onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget),b)}}>
  <Photos edit={!!b}/>
  {!b&&<CameraRoll/>}
  {b&&Object.keys(b.gallery||{[b.id]:b.photo}).map((id,i)=><label className="ko-check" key={id}><input type="checkbox" name="remove" value={id}/>Прибрати фото {i+1}</label>)}
@@ -131,7 +197,9 @@ export default function Page(){
  <label>Опис · за бажанням<input name="description" maxLength={160} defaultValue={b?.description}/></label>
  {!b&&<label className="ko-check"><input type="checkbox" name="hidden"/>Зберегти прихованим</label>}
  <button disabled={busy}>{b?'Зберегти зміни':'Додати на вітрину'}</button></form>}
- return <main className="ko ko-client"><h1>Вітрина</h1>
+ return <main ref={root} className="ko ko-client"><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}><h1>Вітрина</h1>
+ {!login&&<button type="button" disabled={busy} style={{background:'transparent',color:'#415425',textDecoration:'underline'}} onClick={()=>{say('');window.dispatchEvent(new Event('kvitka-stock-changed'))}}>Оновити</button>}</div>
+ {stale&&<p role="alert">Інший флорист змінив букет, який ви редагуєте. Чернетку залишено для порівняння. <button type="button" onClick={()=>{if(confirm('Скинути незбережені зміни редагування?')){edits.current.clear();window.dispatchEvent(new Event('kvitka-stock-changed'))}}}>Завантажити актуальні дані</button></p>}
  {msg&&<p role="status" className="sticky top-0 z-10 rounded-xl bg-[#faf5eb] p-3">{msg}</p>}
  {login?<form className="ko-panel" onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget))}}><label>Ключ доступу<input type="password" name="password" autoComplete="current-password" required/></label><label className="ko-check" style={{margin:'14px 0'}}><input type="checkbox" name="remember"/>Запам’ятати мене на цьому пристрої</label><p style={{fontSize:13,marginBottom:14}}>Лише для особистих пристроїв. Вхід діє до 180 днів без відкриття замовлень.</p><button disabled={busy}>Увійти</button><a style={{display:'block',marginTop:14,textDecoration:'underline'}} href="/app?recover=1">Забули ключ доступу?</a></form>:list?<>
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
@@ -156,7 +224,8 @@ export default function Page(){
 `}</style><div className="kg-stock"><section className="ko-panel">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено під час найближчого очищення.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
  return <article key={b.id} className="ko-panel kg-card"><StaffGallery item={b}/>
- <div className="kg-info"><span style={b.status==='В наявності'?{background:'#edf4e9',color:'#365634'}:{background:'#faf0dc',color:'#815215'}}>{b.status}</span><h2>{b.price} грн</h2>{b.description&&<p>{b.description}</p>}</div>
+ <div className="kg-info"><span style={b.status==='В наявності'?{background:'#edf4e9',color:'#365634'}:{background:'#faf0dc',color:'#815215'}}>{b.status}</span><h2>{b.price} грн</h2>{b.description&&<p>{b.description}</p>}
+ <div style={{fontSize:13,lineHeight:1.45,color:'#716857',marginTop:8}}>Додано {ukDate.format(b.created)}<br/><strong style={{color:'#415425',fontWeight:500}}>{ageLabel(b,clock)}</strong></div></div>
  <details><summary className="cursor-pointer">Редагувати фото й ціну</summary>{form(b)}</details>
  {b.status==='Резерв'&&<p>Автоматично «Продано» · {new Date((b.reservedAt??b.changed)+432000000).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'})}</p>}
  {b.owner?<a className="underline" href={'/admin?order='+b.owner+'&do=details'}>Відкрити замовлення для завершення або скасування →</a>:<div className="kg-actions"><button disabled={busy} style={{background:'#387044',color:'white'}} onClick={()=>act()}>{b.status==='В наявності'?'Зарезервувати':'Повернути на вітрину'}</button><button disabled={busy} onClick={()=>{if(confirm('Букет продано? Фото буде видалено через 7 днів.')){const data=new FormData();data.set('status','Продано');void send(data,b)}}}>Продано</button><button disabled={busy} style={{background:'#b53835',color:'white'}} onClick={()=>act(true)}>Видалити</button></div>}</article>})}</div></>:<p>Завантаження…</p>}</main>
