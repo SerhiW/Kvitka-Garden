@@ -671,7 +671,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     changeSection(i);setNotice('');setError('');window.scrollTo(0,0);
     if(i===1&&!busy&&Date.now()-syncedAt.current>5000)void run(refresh);
   }
-  function quickPhoto(){
+  function quickAddBouquet(){
     const capture=stockPanel.current?.querySelector<HTMLButtonElement>('[data-new-camera]');
     flushSync(()=>navigate(3));
     if(capture){capture.scrollIntoView({block:'center'});capture.click()}
@@ -848,8 +848,8 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       {mobile&&<>
         {tab!==0&&<button className="kg-back" onClick={()=>navigate(0)}>← На головну</button>}
         {tab===0&&<nav aria-label="Ресурси Kvitka" className="kg-hub">
-          <button className="kg-shoot" disabled={!cameraReady} onClick={quickPhoto}>
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>Сфотографувати букет
+          <button className="kg-shoot" disabled={!cameraReady} onClick={quickAddBouquet}>
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M3 17l5-5 4 4 3-3 6 6M19 2v6m-3-3h6"/><circle cx="9" cy="8.5" r="1.5"/></svg>Додати букет
           </button>
           <div className="kg-list kg-mainlinks">
             <button onClick={()=>navigate(1)}>Календар і замовлення<span>›</span></button>
