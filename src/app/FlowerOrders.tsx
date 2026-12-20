@@ -834,11 +834,11 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     {notice && <p role="status">{notice}</p>}
     {!authenticated ? <form className="ko-panel" onSubmit={event => {
       event.preventDefault();
-      void run(async () => { await api({ action: 'login', password }); setPassword(''); await refresh(); });
+      void run(async () => { await api({ action: 'login', password, remember:new FormData(event.currentTarget).has('remember') }); setPassword(''); await refresh(); });
     }}>
       <label>Ключ доступу<input type="password" autoComplete="current-password" value={password}
         required onChange={event => setPassword(event.target.value)} /></label>
-      <button disabled={busy}>Увійти</button>
+      <label className="ko-check" style={{margin:'14px 0'}}><input type="checkbox" name="remember"/>Запам’ятати мене на цьому пристрої</label><p style={{fontSize:13,marginBottom:14}}>Лише для особистих пристроїв. Вхід діє до 180 днів без відкриття замовлень.</p><button disabled={busy}>Увійти</button>
     </form> : <>
       {(!mobile||tab===1)&&alerts.length>0&&<section className="ko-panel" role="status"><h2>Telegram · немає підтвердження надсилання</h2>
         {alerts.map((o:Order & {notification?:string})=><div key={o.id} className="ko-actions">
@@ -871,6 +871,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         <div className="ko-actions">
         <button type="button" aria-haspopup="dialog" disabled={busy || dirty} onClick={startOrder}>Нове замовлення</button>
           <button type="button" disabled={busy || dirty} onClick={() => void run(refresh)}>Оновити</button>
+          {!mobile&&<button disabled={busy||dirty} onClick={()=>void run(async()=>{await api({action:'logout'});window.location.reload()})}>Вийти</button>}
         </div>
       </div>
       </div>
