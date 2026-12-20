@@ -2,9 +2,13 @@ import { useState } from 'react';
 import { addressConfirmation, channels, customerTypes, payments, type Order } from './flower-order-fields';
 
 export const money = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' });
-export const total = (details: Order['details']) => details.orderTotal || details.deliveryFee
-  ? (Math.round(Number(details.orderTotal?.replace(',', '.') || 0) * 100) +
-    Math.round(Number(details.deliveryFee?.replace(',', '.') || 0) * 100)) / 100 : null;
+export function total(details:Order['details']){
+  const bouquet=details.orderTotal?.trim();
+  const fee=details.method==='delivery'?details.deliveryFee?.trim():'0';
+  if(!bouquet||!fee||![bouquet,fee].every(v=>/^\d{1,8}([.,]\d{1,2})?$/.test(v)))return null;
+  const cents=(v:string)=>Math.round(Number(v.replace(',','.'))*100);
+  return (cents(bouquet)+cents(fee))/100;
+}
 export const balance = (order: Order) => {
   const sum = total(order.details);
   if (order.payment === 'paid') return 0;
@@ -47,7 +51,7 @@ export function OrderSummary({ order }: { order: Order }) {
       ['Внутрішня примітка', details.internalNote],
       ['Букет, грн', details.orderTotal],
       ['Доставка, грн', details.deliveryFee],
-      ['Загальна вартість', amount !== null && money.format(amount)],
+      ['Загальна вартість', amount === null ? 'Потребує уточнення' : money.format(amount)],
       ['Оплата', payments[order.payment]],
       ['Передоплата', order.advance != null && money.format(order.advance)],
       ['До оплати', remaining !== null && money.format(remaining)],
