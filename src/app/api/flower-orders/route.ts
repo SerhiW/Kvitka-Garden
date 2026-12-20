@@ -25,6 +25,16 @@ function sign(expiry: string, secret: string) {
   return createHmac('sha256', secret).update('kvitka-admin:' + expiry).digest('hex');
 }
 
+function issueSession(response:NextResponse,secret:string,remember:boolean){
+  const maxAge=remember?180*86400:ttl;
+  const expiry=String(Date.now()+maxAge*1000);
+  const marker=remember?'.'+sign('trusted:'+expiry,secret):'';
+  response.cookies.set(cookieName,expiry+'.'+sign(expiry,secret)+marker,{
+    maxAge,path:'/',secure:true,httpOnly:true,sameSite:'strict',
+  });
+  return response;
+}
+
 function isAdmin(request: Request) {
   const secret = process.env.KVITKA_ADMIN_SECRET;
   const cookie = request.headers.get('cookie')?.split(/;\s*/).find(value => value.startsWith(cookieName + '='));
@@ -176,7 +186,12 @@ async function getOrders(request: Request) {
       useFirestore ? firestoreOrders() : activeOrders(),
       useFirestore ? [] : dailyStats(),
     ]);
-    return json({ orders, stats });
+    const response=json({orders,stats});
+    const secret=process.env.KVITKA_ADMIN_SECRET;
+    const cookie=request.headers.get('cookie')?.split(/;\s*/).find(v=>v.startsWith(cookieName+'='));
+    const [expiry,,proof]=cookie?.slice(cookieName.length+1).split('.')??[];
+    if(secret && expiry && proof && safeEqual(proof,sign('trusted:'+expiry,secret)))return issueSession(response,secret,true);
+    return response;
   } catch {
     return json({ error: 'Сховище замовлень тимчасово недоступне.' }, 503);
   }
@@ -289,12 +304,7 @@ async function updateOrders(request: Request) {
       if (typeof body.password !== 'string' || !safeEqual(body.password, secret)) {
         return json({ error: 'Невірний ключ доступу.' }, 401);
       }
-      const expiry = String(Date.now() + ttl * 1000);
-      const response = json({ success: true });
-      response.cookies.set(cookieName, expiry + '.' + sign(expiry, secret), {
-        maxAge: ttl, path: '/', secure: true, httpOnly: true, sameSite: 'strict',
-      });
-      return response;
+      return issueSession(json({success:true}),secret,body.remember===true);
     }
     if (action === 'logout') {
       const response = json({ success: true });
