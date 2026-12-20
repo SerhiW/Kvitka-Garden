@@ -1046,8 +1046,8 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           <div>Замовлення з вітрини<strong>{report.orders}</strong></div>
           <div>Конверсія<strong>{report.views?(100*report.orders/report.views).toLocaleString('uk-UA',{maximumFractionDigits:2})+' %':'—'}</strong></div>
           <div>Продані букети<strong>{report.sold}</strong></div>
-          <div>Середній час на вітрині до продажу<strong>{report.averageHours===null?'—':report.averageHours>=24?(report.averageHours/24).toFixed(1)+' дн.':report.averageHours.toFixed(1)+' год'}</strong></div>
-        </div><small>Конверсія — частка замовлень від переглядів. Продажі включають ручні та автоматичні позначки «Продано».</small></>:<p>Дані вітрини тимчасово недоступні.</p>}</section>
+          <div>Середній вік на момент продажу<strong>{report.averageHours===null?'—':report.averageHours>=24?(report.averageHours/24).toFixed(1)+' дн.':report.averageHours.toFixed(1)+' год'}</strong></div>
+        </div><small>Конверсія — частка замовлень від переглядів. Вік рахуємо від додавання, включно з резервом. Продажі включають ручні та автоматичні позначки «Продано».</small></>:<p>Дані вітрини тимчасово недоступні.</p>}</section>
       </dialog>
       <dialog ref={historyDialog} className="ko-stats-dialog ko-payment-dialog" aria-labelledby="ko-history-heading">
         <h2 id="ko-history-heading">Історія</h2>
