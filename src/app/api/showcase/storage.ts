@@ -101,18 +101,36 @@ async function commit(writes: Write[]) {
   throw new Error('Firestore write failed');
 }
 const documentName = (path: string) => root() + '/' + path;
+const queue='showcaseMediaQueue/';
+function removalJob(id:string,keys:string[]):Write {
+  return {update:{name:documentName(queue+id),fields:encode({keys:keys.join(',')})},currentDocument:{exists:false}};
+}
+export async function queueRemoval(id:string,keys:string[]){
+  if(keys.length&&!await commit([removalJob(id,keys)]))throw Error('Queue write failed');
+}
+export async function finishRemoval(id:string){
+  return commit([{delete:documentName(queue+id)}]);
+}
+export async function queuedRemovals(){
+  const res=await request(':runQuery',{structuredQuery:{from:[{collectionId:'showcaseMediaQueue'}],limit:100}});
+  if(!res.ok)throw Error('Queue read failed');
+  const rows: {document?:Document}[]=await res.json();
+  return rows.flatMap(({document:d})=>d?[{id:d.name.split('/').pop()!,keys:String(decode(d.fields).keys||'').split(',').filter(Boolean)}]:[]);
+}
+type Timed=import('../../shelf').Bouquet & {publishedAt?:number;visibleSince?:number;exposedMs?:number;reservedAt?:number};
 export async function shelfDocument() {
   const path = 'storefront/bouquets';
   const doc = await get(path);
   const old=decode(doc?.fields);
   return {
-    items: Object.values(old) as import('../../shelf').Bouquet[],
-    save: (items: import('../../shelf').Bouquet[]) => commit([{
+    items: structuredClone(Object.values(old)) as Timed[],
+    save: (items: Timed[],job?:{id:string;keys:string[]}) => commit([...(job?[removalJob(job.id,job.keys)]:[]),{
       update: {name: documentName(path), fields: encode(Object.fromEntries(items.map(item => ['b'+item.id,item])))},
       currentDocument: doc ? {updateTime:doc.updateTime} : {exists:false}
-    },...items.filter(b=>b.status==='Продано' && (old['b'+b.id] as {status?:string}|undefined)?.status!=='Продано').map(b=>({
-      update:{name:documentName('bouquetReports/'+b.id),fields:encode({id:b.id,created:b.created,description:b.description,price:b.price,sold:b.changed})},
-      updateMask:{fieldPaths:['id','created','description','price','sold']}
+    },...items.filter(b=>(b.status==='Продано' && (old['b'+b.id] as Timed|undefined)?.status!=='Продано') ||
+      (b.status==='deleting' && (old['b'+b.id] as Timed|undefined)?.status==='Продано')).map(b=>({
+      update:{name:documentName('bouquetReports/'+b.id),fields:encode({id:b.id,created:b.created,description:b.description,price:b.price,sold:b.changed,exposedMs:b.exposedMs??Math.max(0,b.changed-(b.publishedAt??b.created))})},
+      updateMask:{fieldPaths:['id','created','description','price','sold','exposedMs']}
     }))])
   };
 }
