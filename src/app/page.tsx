@@ -83,7 +83,7 @@ const jsonLd = {
     closes: '20:00',
   },
   sameAs: [
-    'https://t.me/@Serhii_Babii',
+    'https://t.me/Serhii_Babii',
     'https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA'
   ],
 };
