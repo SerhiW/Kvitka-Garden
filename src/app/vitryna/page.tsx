@@ -14,6 +14,12 @@ async function compress(file:File){
  const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/jpeg',.8));if(blob&&blob.size<640000)return blob;
  }}finally{URL.revokeObjectURL(url)}throw Error('Фото завелике');
 }
+function StaffGallery({item}:{item:Item}){
+ const [open,expand]=useState(false);
+ const photos=Object.values(item.gallery||{a:item.photo});
+ return <div><div className="flex overflow-x-auto snap-x snap-mandatory" style={{maxWidth:open?'100%':180,margin:'auto'}}>{photos.slice(0,open?photos.length:1).map((url,i)=><img key={url} decoding="async" loading="lazy" className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
+ <button type="button" aria-expanded={open} onClick={()=>expand(!open)}>{open?'Згорнути':photos.length>1?'Усі фото · '+photos.length:'Збільшити фото'}</button></div>
+}
 function appleDevice(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 function localPhoto<T>(mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
  return new Promise((resolve,reject)=>{
@@ -110,9 +116,11 @@ export default function Page(){
  const files=f.getAll('photo').filter((x):x is File=>typeof x!=='string'&&x.size>0);f.delete('photo');
  if(f.has('price')){const count=files.length+(b?Object.keys(b.gallery||{a:1}).length:0)-f.getAll('remove').length;if(count<1||count>6){say('Залиште від 1 до 6 фото.');return}}
  for(const file of files){try{f.append('photo',await compress(file),'bouquet.jpg')}catch{say('Не вдалося стиснути фото. Виберіть JPEG або PNG.');return}}
- const res=await fetch('/api/showcase',{method:'POST',headers:{'x-showcase':'1'},body:f});
+ const res=await fetch('/api/showcase',{method:'POST',headers:{'x-showcase':'1','x-return-stock':'1'},body:f});
  if(!res.ok){const info=await res.json().catch(()=>({}));say(res.status===403?'Увійдіть повторно':res.status===409?'Букет змінився. Оновіть сторінку.':res.status===413?'Фото завеликі':res.status===400?'Перевірте ціну й кількість фото.':info.error==='Cloudinary 403 permissions'?'Cloudinary заборонив додавати фото. Перевірте права ключа Kvitka Showcase.':'Помилка збереження · '+(info.error||res.status));if(res.status===403)auth(true);return}
- say('Збережено');if(!b)bump(x=>x+1);await load();
+ say('Збережено');if(!b)bump(x=>x+1);
+ const saved=await res.json().catch(()=>null);
+ if(Array.isArray(saved))set(saved);else await load();
  }catch{say('Перевірте зв’язок і оновіть сторінку перед повтором.')}finally{lock(false)}}
  function form(b?:Item){return <form key={b?.changed||version} onSubmit={e=>{e.preventDefault();void send(new FormData(e.currentTarget),b)}}>
  <Photos edit={!!b}/>
@@ -128,7 +136,7 @@ export default function Page(){
  <a href="https://www.kvitka.lviv.ua/bukety-v-naiavnosti" target="_blank" rel="noopener">Відкрити вітрину покупця ↗</a>
  <div className="grid gap-4 sm:grid-cols-2 items-start"><section className="ko-panel">{form()}</section>{list.filter(b=>b.status!=='Продано').map(b=>{
  function act(remove=false){const f=new FormData();if(remove){if(!confirm('Зняти букет з вітрини? Фото буде видалено під час найближчого очищення.'))return;f.set('action','delete')}else f.set('status',b.status==='В наявності'?'Резерв':'В наявності');void send(f,b)}
- return <article key={b.id} className="ko-panel"><div className="flex overflow-x-auto snap-x snap-mandatory">{Object.values(b.gallery||{a:b.photo}).map((url,i)=><img key={url} loading="lazy" className="w-full shrink-0 snap-center aspect-[4/5] object-cover rounded-xl" src={url} alt={'Фото '+(i+1)}/>)}</div>
+ return <article key={b.id} className="ko-panel"><StaffGallery item={b}/>
  <p className="mt-3">{b.status}</p><h2>{b.price} грн</h2><p>{b.description}</p>
  <details className="my-3"><summary className="cursor-pointer">Редагувати фото й ціну</summary>{form(b)}</details>
  {b.status==='Резерв'&&<p>Автоматично «Продано» · {new Date((b.reservedAt??b.changed)+432000000).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'})}</p>}
