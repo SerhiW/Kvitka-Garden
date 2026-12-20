@@ -276,6 +276,36 @@ export async function POST(request: Request) {
   return withFirestoreIdentity(request, () => updateOrders(request));
 }
 
+let nextOwnerMail=0;
+async function ownerAccess(body:{action:string,email?:unknown,code?:unknown,remember?:boolean}) {
+  const secret=process.env.KVITKA_ADMIN_SECRET;
+  const config=process.env.KVITKA_OWNER_RECOVERY;
+  const unavailable=()=>json({error:'Пошта тимчасово недоступна. Спробуйте пізніше або скористайтеся ключем.'},503);
+  if(!config||!secret||secret.length<32)return unavailable();
+  const {key,email}=JSON.parse(config);
+  if(!key||!email)return unavailable();
+  const sending=body.action==='ownerMail';
+  const invalid=()=>json({error:'Перевірте адресу та посилання. Якщо воно вже використане або застаріло, замовте нове.'},400);
+  if(typeof body.email!=='string'||body.email.trim().toLowerCase()!==email)return sending?json({success:true}):invalid();
+  if(!sending&&(typeof body.code!=='string'||!body.code||body.code.length>2048))return invalid();
+  if(sending){
+    if(Date.now()<nextOwnerMail)return json({error:'Зачекайте дві хвилини перед повторним запитом.'},429);
+    nextOwnerMail=Date.now()+120000;
+  }
+  try{
+    const method=sending?'sendOobCode':'signInWithEmailLink';
+    const result=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(key),{
+      method:'POST',cache:'no-store',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json','X-Firebase-Locale':'uk'},
+      body:JSON.stringify(sending?{requestType:'EMAIL_SIGNIN',email,continueUrl:'https://orders.kvitka.lviv.ua/app',canHandleCodeInApp:true}:{email,oobCode:body.code})
+    });
+    if(!result.ok)return sending?unavailable():invalid();
+    if(sending)return json({success:true});
+    const verified=await result.json();
+    if(!verified.idToken||!verified.localId||verified.email!==email)return invalid();
+    return issueSession(json({success:true}),secret,body.remember===true);
+  }catch{return unavailable()}
+}
+
 async function updateOrders(request: Request) {
   if (request.headers.get('x-kvitka-request') !== '1') return badRequest();
   try {
@@ -285,6 +315,7 @@ async function updateOrders(request: Request) {
     try { body = JSON.parse(raw); } catch { return badRequest(); }
     if (!body || typeof body !== 'object') return badRequest();
     const { action, token, id, revision } = body;
+    if(action==='ownerMail'||action==='ownerLogin')return await ownerAccess(body);
     if (action === 'prefill') {
       if (typeof token !== 'string' || !uuid.test(token)) return badRequest();
       const order = useFirestore ? await firestoreDraft(token) : (await database<Pick<Order, 'details'>[]>(
