@@ -1,7 +1,7 @@
 'use client';
 
 import { flushSync } from 'react-dom';
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Buyer from './app/Buyer';
@@ -574,7 +574,7 @@ function QuickRemoval(){
  {!list&&!error&&<p>Завантажуємо букети…</p>}
  {available?.length===0&&<p>{picked.length?'Вибрано всі наявні букети.':'На вітрині немає доступних букетів.'}</p>}
  <div className="qr-grid">{available?.map((item,i)=><article key={item.id}>
- <img src={item.photo} loading={i<4?'eager':'lazy'} alt={item.description||'Букет '+(i+1)}/>
+ <img src={item.photo} decoding="async" loading={i<4?'eager':'lazy'} alt={item.description||'Букет '+(i+1)}/>
  <button type="button" className="qr-x" disabled={busy||!!error} aria-label={'Прибрати букет '+(i+1)+' за '+item.price+' грн'} onClick={()=>{say('');pick(prev=>prev.some(p=>p.id===item.id)?prev:[...prev,item])}}><svg aria-hidden="true" width="27" height="27" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"/></svg></button>
  <strong>{money.format(item.price)}</strong></article>)}</div>
  {!!picked.length&&<div className="qr-controls"><button className="qr-light" disabled={busy} onClick={()=>undo(picked[picked.length-1].id)}>↶ Повернути</button><button className="qr-red" disabled={busy||!!error} onClick={()=>review.current?.showModal()}>Видалити остаточно · {picked.length}</button></div>}
@@ -617,11 +617,12 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const today = kyivDate(0);
   const snapshot = JSON.stringify(selected);
   const dirty = Boolean(selected && snapshot !== baseline);
-  const booked = orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled');
-  const shown = orders.filter(order => order.id === selected?.id ||
+  const syncedAt = useRef(0);
+  const booked = useMemo(()=>orders.filter(order => order.stage !== 'draft' && order.stage !== 'cancelled'),[orders]);
+  const shown = useMemo(()=>orders.filter(order => order.id === selected?.id ||
     (order.details.date ? filter.includes(order.details.date) : undated))
     .sort((a, b) => (a.details.date ?? '').localeCompare(b.details.date ?? '') ||
-      (a.details.time || '99:99').localeCompare(b.details.time || '99:99'));
+      (a.details.time || '99:99').localeCompare(b.details.time || '99:99')),[orders,filter,undated,selected?.id]);
 
   const alerts=orders.filter((o:Order & {notification?:string})=>o.notification && o.notification!=='sent');
   useEffect(()=>{
@@ -668,7 +669,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   }
   function navigate(i:number){
     changeSection(i);setNotice('');setError('');window.scrollTo(0,0);
-    if(i===1)void run(refresh);
+    if(i===1&&!busy&&Date.now()-syncedAt.current>5000)void run(refresh);
   }
   function quickPhoto(){
     const capture=stockPanel.current?.querySelector<HTMLButtonElement>('[data-new-camera]');
@@ -677,7 +678,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   }
   async function refresh() {
     const data = await api();
-    setOrders(data.orders);
+    syncedAt.current=Date.now();setOrders(data.orders);
     setStats(data.stats);
     setAuthenticated(true);
   }
@@ -690,7 +691,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       if (response.status === 401) return;
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setOrders(data.orders);
+      syncedAt.current=Date.now();setOrders(data.orders);
       setStats(data.stats);
       setAuthenticated(true);
     }).catch(reason => setError(message(reason))).finally(() => setBusy(false));
