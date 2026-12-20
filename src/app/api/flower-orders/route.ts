@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from '../../flower-order-fields';
-import { StockConflict, lookupOrder, notificationState, firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
+import { reserveOwnerMail, bouquetReports, StockConflict, lookupOrder, notificationState, firestoreClearHistory, firestoreCreate, firestoreDraft, firestoreOrders, firestoreStats, firestoreUpdate, withFirestoreIdentity } from './firestore';
 
 const useFirestore = process.env.KVITKA_ORDER_STORAGE === 'firestore';
 
@@ -180,7 +180,9 @@ async function getOrders(request: Request) {
       } catch { return json({ configured: true, reachable: false }); }
     }
     if (new URL(request.url).searchParams.get('stats') === '1') {
-      return json({ stats: await (useFirestore ? firestoreStats() : dailyStats()) });
+      const [stats,showcase]=await Promise.all([useFirestore?firestoreStats():dailyStats(),
+        useFirestore?bouquetReports().catch(()=>null):null]);
+      return json({stats,showcase});
     }
     const [orders, stats] = await Promise.all([
       useFirestore ? firestoreOrders() : activeOrders(),
@@ -276,7 +278,7 @@ export async function POST(request: Request) {
   return withFirestoreIdentity(request, () => updateOrders(request));
 }
 
-let nextOwnerMail=0;
+
 async function ownerAccess(body:{action:string,email?:unknown,code?:unknown,remember?:boolean}) {
   const secret=process.env.KVITKA_ADMIN_SECRET;
   const config=process.env.KVITKA_OWNER_RECOVERY;
@@ -289,8 +291,7 @@ async function ownerAccess(body:{action:string,email?:unknown,code?:unknown,reme
   if(typeof body.email!=='string'||body.email.trim().toLowerCase()!==email)return sending?json({success:true}):invalid();
   if(!sending&&(typeof body.code!=='string'||!body.code||body.code.length>2048))return invalid();
   if(sending){
-    if(Date.now()<nextOwnerMail)return json({error:'Зачекайте дві хвилини перед повторним запитом.'},429);
-    nextOwnerMail=Date.now()+120000;
+    if(!await reserveOwnerMail())return json({error:'Зачекайте дві хвилини між запитами. Максимум 5 листів за 24 години.'},429);
   }
   try{
     const method=sending?'sendOobCode':'signInWithEmailLink';
@@ -343,7 +344,11 @@ async function updateOrders(request: Request) {
       return response;
     }
     const details = cleanDetails(body.details);
+    if(details.recipientPhone&&!validPhone(details.recipientPhone)&&body.draft!==true)
+      return json({error:'Перевірте телефон отримувача. Потрібно щонайменше 7 цифр.'},400);
     if (action === 'submit') {
+      if(details.date && details.date<new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv'}).format(new Date()))
+        return json({error:'Оберіть сьогоднішню або майбутню дату.'},400);
       if (!valid(details) || (token && (typeof token !== 'string' || !uuid.test(token)))) return badRequest();
       if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) return badRequest();
       delete details.internalNote;
@@ -414,6 +419,8 @@ async function updateOrders(request: Request) {
     let update: Partial<Order>;
     let allowed: (order: Order) => boolean = () => true;
     if (action === 'update') {
+      if(['orderTotal','deliveryFee'].some(k=>body.details?.[k] && !details[k as keyof Details] && (k!=='deliveryFee'||details.method==='delivery')))
+        return json({error:'Перевірте суми букета та доставки. Вкажіть до двох цифр після коми.'},400);
       const stage = option(body.stage, stages, 'new');
       if (stage === 'draft') {
         target += '&stage=eq.draft';
