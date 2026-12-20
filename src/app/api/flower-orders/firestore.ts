@@ -163,6 +163,18 @@ function metricWrites(before?: Order, after?: Order): Write[] {
   });
 }
 
+// Compare-and-set prevents simultaneous requests on different server instances.
+export async function reserveOwnerMail(now=Date.now()){
+  const path='flowerOrderSettings/recovery';
+  const doc=await get(path);
+  const last=decode(doc?.fields);
+  const recent=Object.values(last).map(Number).filter(t=>t>now-86400000);
+  if(recent.length>=5||recent.some(t=>now-t<120000))return false;
+  const times=Object.fromEntries([...recent,now].map((time,i)=>['t'+i,time]));
+  return commit([{update:{name:documentName(path),fields:encode(times)},
+    currentDocument:doc?updateTime(doc):{exists:false}}]);
+}
+
 export async function firestoreOrders() {
   return (await query(orders)).map(asOrder).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
 }
@@ -264,12 +276,12 @@ export async function firestoreClearHistory(days: number) {
 }
 
 // A single conditional commit changes inventory, order and counters together.
-type Stock = import('../../shelf').Bouquet & { reservedAt?: number; owner?: string; soldAt?: number };
+type Stock = import('../../shelf').Bouquet & { reservedAt?: number; owner?: string; soldAt?: number; publishedAt?:number; exposedMs?:number; visibleSince?:number };
 const shelfPath = 'storefront/bouquets';
 const reportPath = 'bouquetReports';
 const fiveDays = 5 * 86400000;
 function reportWrite(b: Stock, increments: Record<string, number> = {}): Write {
-  const fields = { id:b.id, description:b.description, created:b.created, price:b.price, sold:b.soldAt || 0 };
+  const fields = { id:b.id, description:b.description, created:b.created, price:b.price, sold:b.soldAt || 0,exposedMs:b.exposedMs??Math.max(0,(b.reservedAt??b.changed)-(b.publishedAt??b.created)) };
   return {update:{name:documentName(reportPath+'/'+b.id),fields:encode(fields)},updateMask:{fieldPaths:Object.keys(fields)},
     ...(Object.keys(increments).length ? {updateTransforms:Object.entries(increments).map(([fieldPath,n])=>({fieldPath,increment:value(n)}))}:{})};
 }
@@ -298,12 +310,16 @@ async function stockChanges(before?: Order, after?: Order):Promise<Write[]> {
     if(match&&Number(match[2])!==b.price)throw new StockConflict('Ціна змінилася. Відкрийте букет на вітрині ще раз.');
     Object.assign(after,{stockId:b.id});
     after.details.orderTotal=String(b.price);
+    b.exposedMs=(b.exposedMs??0)+Math.max(0,now-(b.visibleSince??b.publishedAt??b.created));
+    delete b.visibleSince;
     Object.assign(b,{owner:after.id,reservedAt:now,changed:now,status:'Резерв'});
     return [stockWrite(doc,list),reportWrite(b,{orders:1})];
   }
   if(!doc||!b||!before||b.owner!==before.id||b.status!=='Резерв')return [];
   const deadline=(b.reservedAt??b.changed)+fiveDays;
   const sold=after?.stage==='completed'||now>=deadline;
+  b.exposedMs??=Math.max(0,(b.reservedAt??b.changed)-(b.publishedAt??b.created));
+  if(!sold)b.visibleSince=now;
   b.status=sold?'Продано':'В наявності';b.changed=sold?Math.min(now,deadline):now;
   if(sold)b.soldAt=b.changed;
   delete b.owner;delete b.reservedAt;
@@ -315,10 +331,11 @@ export async function expireStock(){
   for(const b of list){
     const deadline=(b.reservedAt??b.changed)+fiveDays;
     if(b.status!=='Резерв'||Date.now()<deadline)continue;
+    b.exposedMs??=Math.max(0,(b.reservedAt??b.changed)-(b.publishedAt??b.created));
     b.status='Продано';b.changed=deadline;b.soldAt=deadline;delete b.owner;delete b.reservedAt;
     writes.push(reportWrite(b));
   }
-  if(writes.length)await commit([stockWrite(doc,list),...writes]);
+  if(writes.length&&!await commit([stockWrite(doc,list),...writes]))throw new StockConflict('Оновіть вітрину.');
 }
 export async function recordViews(ids:string[]){
   const doc=await get(shelfPath);
@@ -334,9 +351,17 @@ export async function bouquetReports(){
   const rows=new Map(docs.map(doc=>[doc.name.split('/').pop(),decode(doc.fields)]));
   for(const b of Object.values(decode(stock?.fields)) as Stock[]){
     if(b.status==='deleting')continue;
-    rows.set(b.id,{...rows.get(b.id),id:b.id,created:b.created,description:b.description,price:b.price,sold:b.soldAt||(b.status==='Продано'?b.changed:0)});
+    rows.set(b.id,{...rows.get(b.id),id:b.id,created:b.created,description:b.description,price:b.price,exposedMs:b.exposedMs,sold:b.soldAt||(b.status==='Продано'?b.changed:0)});
   }
-  return [...rows.values()].filter(row=>row.id);
+  const data=[...rows.values()].filter(row=>row.id);
+  const sales=data.filter(row=>Number(row.sold)>0);
+  const duration=sales.map(row=>Number(row.exposedMs??(Number(row.sold)-Number(row.created)))).filter(n=>Number.isFinite(n)&&n>=0);
+  return {
+    views:data.reduce((n,row)=>n+Number(row.views||0),0),
+    orders:data.reduce((n,row)=>n+Math.max(0,Number(row.orders||0)),0),
+    sold:sales.length,
+    averageHours:duration.length?duration.reduce((a,b)=>a+b,0)/duration.length/3600000:null
+  };
 }
 export async function notificationState(id:string,state:string){
   return commit([{update:{name:documentName(orders+'/'+id),fields:encode({notification:state})},updateMask:{fieldPaths:['notification']},currentDocument:{exists:true}}]);
