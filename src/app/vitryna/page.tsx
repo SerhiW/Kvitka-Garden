@@ -218,7 +218,9 @@ export default function Page(){
 .ko .kg-add .kg-capture{display:flex;gap:6px;border-block:1px solid #eee8dd}
 .ko .kg-add .kg-capture>button{width:auto!important;flex:1;margin:0!important;background:transparent!important;color:#415425!important;border:none!important;font-size:14px;text-align:center;padding:5px}
 .ko .kg-add .kg-pick{width:100%;text-align:center;font-weight:600;font-size:14px;background:#387044}
-.ko .kg-add [data-kv-count]>.flex:empty,.ko .kg-add form:has([data-kv-count="0"])>label,.ko .kg-add form:has([data-kv-count="0"])>button{display:none}
+.ko .kg-add [data-kv-count]>.flex:empty,.ko .kg-add form:has([data-kv-count="0"])>label,.ko .kg-add form:has([data-kv-count="0"])>button{display:none!important}
+.ko .kg-add .kg-capture{min-height:45px}
+.ko .kg-add .kg-capture>button{min-height:43px!important}
 .ko .kg-add [data-kv-count]:not([data-kv-count="0"]){margin-bottom:12px}
 .ko .kg-add [data-kv-count]:not([data-kv-count="0"]) [data-new-camera] span{display:none}
 .ko .kg-add form>button{width:100%;text-align:center}
