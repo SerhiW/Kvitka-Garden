@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 
@@ -19,7 +20,7 @@ export default function VynnykyDeliveryPage() {
   return (
     <div className="min-h-screen bg-[#FAF8F3] text-[#1A1A1A]">
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
-        <a href="/" className="font-serif text-xl font-bold">Kvitka Garden</a>
+        <Link href="/" className="font-serif text-xl font-bold">Kvitka Garden</Link>
         <nav aria-label="Навігація" className="flex flex-wrap gap-4 font-medium">
           <a href="#delivery" className="hover:underline">Доставка</a>
           <a href="#order" className="hover:underline">Контакти</a>
@@ -65,7 +66,7 @@ export default function VynnykyDeliveryPage() {
         </section>
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-4 px-4 pb-6 text-sm">
-        <a href="/" className="font-semibold">Kvitka Garden</a>
+        <Link href="/" className="font-semibold">Kvitka Garden</Link>
       </footer>
     </div>
   );
