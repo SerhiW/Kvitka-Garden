@@ -48,6 +48,7 @@ export default function HomePage() {
     async function fetchProducts() {
       try {
         const response = await fetch(GOOGLE_SHEET_CSV_URL);
+        if(!response.ok) throw Error();
         const csv = await response.text();
 
         Papa.parse<Product>(csv, {
@@ -64,7 +65,7 @@ export default function HomePage() {
           },
         });
       } catch (error) {
-        console.error('Помилка завантаження товарів:', error);
+        setCatalogError(true);console.error('Помилка завантаження товарів:', error);
         setLoading(false);
       }
     }
@@ -83,7 +84,8 @@ export default function HomePage() {
     };
   }, [isModalOpen, isMobileMenuOpen]);
 
-  const [ready,setReady]=useState(false);
+  const [catalogError,setCatalogError]=useState(false);
+  const [onlyReady,setOnlyReady]=useState(false);
   const [low,setLow]=useState(500);
   const [high,setHigh]=useState(700);
   const openOrderModal = (productId = '') => {
@@ -101,8 +103,7 @@ export default function HomePage() {
     return parseInt(cleaned, 10) || 0;
   };
 
-  const filteredProducts = products.filter((item) => {
-    const p = parsePrice(item.price);
+  const fits = (p:number) => {
     if (activeRange === 'UP_TO_1000') return p <= 1000;
     if (activeRange === '1000_2000') return p >= 1000 && p <= 2000;
     if (activeRange === '2000_3000') return p >= 2000 && p <= 3000;
@@ -110,7 +111,8 @@ export default function HomePage() {
     if (activeRange === '4000_6000') return p >= 4000 && p <= 6000;
     if (activeRange === 'FROM_6000') return p >= 6000;
     return true;
-  });
+  };
+  const filteredProducts = onlyReady ? [] : products.filter(item=>fits(parsePrice(item.price)));
 
   const currentProductObj = products.find(
     (p) => p.id === selectedProductId || p.name === selectedProductId
@@ -285,7 +287,7 @@ export default function HomePage() {
               href="#catalog"
               className="w-full sm:w-auto border border-[#6E3613] text-[#6E3613] px-8 py-3.5 rounded-full font-semibold hover:bg-[#6E3613] hover:text-white transition-all uppercase tracking-[0.15em] text-xs text-center"
             >
-              {ready?'Переглянути вітрину':'Переглянути каталог'}
+              Переглянути каталог
             </a>
           </div>
         </div>
@@ -293,73 +295,60 @@ export default function HomePage() {
 
       <div id="catalog" className="scroll-mt-24 bg-[#FAF8F5] px-4 sm:px-6 py-9 sm:py-14">
         <div className="max-w-6xl mx-auto space-y-10 sm:space-y-14">
-          <Showcase compact onReady={setReady}/>
-          <section aria-labelledby="made-title">
-            <div className="text-center mb-5 sm:mb-7">
-              <h2 id="made-title" className="font-['Bodoni_Moda'] text-[30px] sm:text-[40px] leading-tight font-bold text-[#6E3613] [text-wrap:balance]">Каталог букетів на замовлення</h2>
-              <p className="mt-2 text-sm sm:text-base leading-relaxed text-[#635747] [text-wrap:balance]">Оберіть зразок, а ми зберемо схожий букет за вашим бюджетом.</p>
-              <label className="mt-5 mx-auto flex md:hidden max-w-md items-center justify-between gap-3 rounded-2xl border border-[#ded8cb] bg-white px-4 text-sm text-[#594433]">
-                Ціна
-                <select className="min-h-12 min-w-0 grow text-right text-base text-[#405424] font-semibold" value={activeRange} onChange={e=>setActiveRange(e.target.value)}>
+          <style>{`#catalog .kg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}
+#catalog .kg-grid article{display:flex;position:relative;flex-direction:column;background:white;border:none;border-radius:18px;padding:0;box-shadow:none;min-width:0;width:100%;margin:0}
+#catalog .kg-grid article.stem{background:#e8eddf}
+#catalog .cover{border-radius:17px;aspect-ratio:4/5;max-height:none}
+#catalog .zoom{width:34px;height:34px;right:8px;bottom:8px}
+#catalog .available{position:absolute;top:9px;left:8px;max-width:calc(100% - 16px);background:#fffffff2;font:500 11px/1.25 Arial;padding:6px 10px;border-radius:16px;pointer-events:none;color:#334522;text-align:center;text-wrap:balance;gap:5px}
+#catalog .available:before{flex:none}
+#catalog .kg-grid .choice{display:flex;flex-direction:column;align-items:center;padding:10px 5px;gap:8px;flex:1;color:#303921;text-align:center}
+#catalog .choice p{font:14px/1.4 Arial}
+#catalog .kg-grid .choice strong{font:400 21px/1.1 Georgia;white-space:nowrap;margin-top:auto}
+#catalog .choice button{background:white!important;color:#405424!important;border:1px solid #40542477;border-radius:40px!important;font:500 13px Arial!important;min-height:44px!important;width:100%;cursor:pointer;padding:5px}
+#catalog .choice .buy-now,#catalog .choice button:hover{background:#405424!important;color:white!important}
+#catalog .buy-now span{display:none}
+@media(min-width:760px){#catalog .kg-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 18px}#catalog .available{font-size:12px}#catalog .kg-grid .choice{padding:12px}}
+@media(min-width:1024px){#catalog .kg-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1200px){#catalog .kg-grid .choice{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-content:end;padding:12px 9px}#catalog .choice p,#catalog .choice small{width:100%}#catalog .kg-grid .choice strong{margin:0}#catalog .choice button{width:auto!important;padding:6px 12px}}
+`}</style>
+          <Showcase compact range={activeRange} fits={fits} renderGrid={(cards,count,failed)=>(
+            <section aria-labelledby="made-title">
+              <h2 id="made-title" className="font-serif text-center text-[32px] sm:text-5xl text-[#683719] tracking-tight">Каталог <i>букетів</i></h2>
+              <div className="flex items-center justify-between gap-2 flex-wrap mt-5 mb-5 pb-4 border-b border-[#dedacf] text-[#354723] text-sm">
+                <label className="min-h-11 flex items-center gap-2 cursor-pointer border border-[#40542444] rounded-full px-3 bg-white has-checked:bg-[#e7ecdc]">
+                  <input type="checkbox" className="accent-[#405424] size-4" checked={onlyReady} onChange={e=>setOnlyReady(e.target.checked)}/>
+                  Є в наявності
+                  {!failed&&count!==undefined&&<span className="bg-[#e7ecdc] rounded-full px-2">{count}</span>}
+                </label>
+                <select aria-label="Ціна" className="bg-white border border-[#40542444] px-2 min-h-11 rounded-full cursor-pointer" value={activeRange} onChange={e=>setActiveRange(e.target.value)}>
                   {priceRanges.map(btn=><option key={btn.id} value={btn.id}>{btn.label}</option>)}
                 </select>
-              </label>
-              <div role="group" aria-label="Ціна букета" className="mt-6 hidden md:flex flex-wrap justify-center gap-2">
-                {priceRanges.map(btn=>(
-                  <button key={btn.id} type="button" aria-pressed={activeRange===btn.id} onClick={()=>setActiveRange(btn.id)}
-                    className={`min-h-11 px-4 rounded-full text-sm font-medium border transition-colors cursor-pointer ${activeRange===btn.id?'bg-[#556B2F] text-white border-[#556B2F]':'bg-white text-[#6E3613] border-[#e5ddce] hover:border-[#556B2F]'}`}>
-                    {btn.label}
-                  </button>
+              </div>
+              {failed&&<p role="status">Не вдалося перевірити наявність. <button className="underline" onClick={()=>window.dispatchEvent(new Event('kvitka-refresh'))}>Повторити</button></p>}
+              {!onlyReady&&catalogError&&<p role="status">Зразки тимчасово недоступні. <button className="underline" onClick={()=>location.reload()}>Оновити</button></p>}
+              <div className="kg-grid">
+                {cards}
+                {filteredProducts.map(item=>(
+                  <article key={'sample-'+item.id}>
+                    <div className="cover">
+                      {item.image?<img loading="lazy" decoding="async" src={item.image} alt={item.name} className="size-full object-cover"/>:'Без фото'}
+                    </div>
+                    <div className="choice">
+                      <strong>{parsePrice(item.price)?parsePrice(item.price).toLocaleString('uk-UA')+' ₴':item.price}</strong>
+                      <button onClick={()=>openOrderModal(item.id)}>Замовити схожий</button>
+                    </div>
+                  </article>
                 ))}
               </div>
-            </div>
-          {loading ? (
-            <div className="text-center py-16 text-gray-400 font-light text-sm">Завантаження каталогу...</div>
-          ) : filteredProducts.length === 0 ? (
-            <div className="text-center py-16 text-gray-500 font-light text-sm">
-              У цьому діапазоні поки немає зразків.<button type="button" onClick={()=>setActiveRange('ALL')} className="mt-3 block mx-auto underline text-[#405424]">Показати всі ціни</button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-              {filteredProducts.map((item) => (
-                <div key={item.id} className="bg-white rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 group flex flex-col border border-gray-100">
-                  <div className="aspect-[4/5] bg-gray-100 relative flex items-center justify-center overflow-hidden">
-                    {item.image ? (
-                      <img 
-                        loading="lazy" decoding="async" src={item.image} 
-                        alt={item.name} 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                      />
-                    ) : (
-                      <span className="text-xs text-gray-400">[Немає фото]</span>
-                    )}
-                    {item.tag && (
-                      <span className="absolute top-4 left-4 bg-[#556B2F] text-white text-[10px] px-3.5 py-1 rounded-full font-semibold uppercase tracking-wider shadow-sm">
-                        {item.tag}
-                      </span>
-                    )}
-                  </div>
-                  <div className="p-5 sm:p-6 space-y-4 flex-1 flex flex-col justify-between">
-                    <h3 className="font-['Bodoni_Moda'] font-bold text-lg sm:text-xl text-[#1A1A1A]">{item.name}</h3>
-                    <div className="flex flex-wrap gap-2 items-center justify-between pt-3 border-t border-gray-100">
-                      <span className="font-bold text-[#6E3613] text-lg sm:text-xl">{item.price}</span>
-                      <button
-                        onClick={() => openOrderModal(item.id)}
-                        className="border border-[#6E3613] text-[#6E3613] hover:bg-[#6E3613] hover:text-white px-5 py-2 rounded-full text-xs font-semibold transition-all uppercase tracking-wider cursor-pointer"
-                      >
-                        Замовити схожий
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                
-              ))}
-              <p className="col-span-full max-w-2xl mx-auto text-sm text-gray-500 mt-1 text-center">
-                      Наявність квітів та їхня ціна можуть змінюватися залежно від сезону і наявності. Перед замовленням рекомендуємо уточнити актуальний асортимент та ціну.
-              </p>
-            </div>
-          )}
-          </section>
+              {(count===undefined||(!onlyReady&&loading))&&<p role="status" className="text-center py-6">Завантаження букетів…</p>}
+              {!count&&!filteredProducts.length&&(onlyReady||!loading)&&count!==undefined&&<div role="status" className="text-center py-8">
+                {!failed&&(onlyReady?'Готових букетів за цими умовами немає.':'Букетів за цими умовами немає.')}
+                <button className="block mx-auto underline mt-3" onClick={()=>{setActiveRange('ALL');setOnlyReady(false)}}>Показати всі ціни</button>
+              </div>}
+              {!!filteredProducts.length&&<p className="max-w-2xl mx-auto text-sm text-gray-500 mt-6 text-center">Букети на замовлення збираємо за зразком. Склад і ціна залежать від сезону та наявності квітів.</p>}
+            </section>
+          )}/>
         </div>
       </div>
 
