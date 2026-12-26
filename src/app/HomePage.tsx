@@ -1,7 +1,7 @@
 'use client';
 import Showcase from './Showcase';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Papa from 'papaparse';
 
@@ -18,6 +18,7 @@ const REAL_MAPS_LINK = "https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA";
 
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [catalogError,setCatalogError]=useState(false);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -70,11 +71,7 @@ export default function HomePage() {
       }
     }
 
-    if (GOOGLE_SHEET_CSV_URL) {
-      fetchProducts();
-    } else {
-      setLoading(false);
-    }
+    void fetchProducts();
   }, []);
 
   useEffect(() => {
@@ -84,7 +81,6 @@ export default function HomePage() {
     };
   }, [isModalOpen, isMobileMenuOpen]);
 
-  const [catalogError,setCatalogError]=useState(false);
   const [onlyReady,setOnlyReady]=useState(false);
   const [low,setLow]=useState(500);
   const [high,setHigh]=useState(700);
@@ -104,33 +100,39 @@ export default function HomePage() {
   };
 
   const fits = (p:number) => {
-    if (activeRange === 'UP_TO_1000') return p <= 1000;
-    if (activeRange === '1000_2000') return p >= 1000 && p <= 2000;
-    if (activeRange === '2000_3000') return p >= 2000 && p <= 3000;
-    if (activeRange === '3000_4000') return p >= 3000 && p <= 4000;
-    if (activeRange === '4000_6000') return p >= 4000 && p <= 6000;
+    if (activeRange === 'UP_TO_1000') return p < 1000;
+    if (activeRange === '1000_2000') return p >= 1000 && p < 2000;
+    if (activeRange === '2000_3000') return p >= 2000 && p < 3000;
+    if (activeRange === '3000_4000') return p >= 3000 && p < 4000;
+    if (activeRange === '4000_6000') return p >= 4000 && p < 6000;
     if (activeRange === 'FROM_6000') return p >= 6000;
     return true;
   };
-  const filteredProducts = onlyReady ? [] : products.filter(item=>fits(parsePrice(item.price)));
+  const samplePrice=(item:Product)=>parsePrice(item.price)>=500?item.price.trim():'Ціну уточнюйте';
+  const filteredProducts = onlyReady ? [] : products.filter(item=>activeRange==='ALL'||(parsePrice(item.price)>=500&&fits(parsePrice(item.price))));
 
   const currentProductObj = products.find(
     (p) => p.id === selectedProductId || p.name === selectedProductId
   );
 
+  const retry=useRef<{key:string;id:string}|null>(null);
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(isSubmitting)return;
     setIsSubmitting(true);
 
     const selectedProduct = products.find(p => p.id === selectedProductId || p.name === selectedProductId);
-    const bouquetTitle = (selectedProduct ? 'Замовити схожий · зразок №'+selectedProduct.id+' · '+selectedProduct.name.trim()+' ('+selectedProduct.price.trim()+')' : 'Підібрати мені букет')+' · Бюджет '+low+'–'+high+' грн';
+    const bouquetTitle = (selectedProduct ? 'Замовити схожий · зразок №'+selectedProduct.id+' · '+selectedProduct.name.trim()+' ('+samplePrice(selectedProduct)+')' : 'Підібрати мені букет');
     const addressInfo = deliveryType === 'delivery' ? (formAddress || 'Адресу не вказано') : 'Самовивіз з кав’ярні (Тракт Глинянський, 1Е)';
 
     try {
+      const key=JSON.stringify([formName,formPhone,bouquetTitle,deliveryType,addressInfo,formComment,low,high]);
+      if(retry.current?.key!==key)retry.current={key,id:crypto.randomUUID()};
       const response = await fetch('/api/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id:retry.current.id,method:deliveryType,budgetMin:String(low),budgetMax:String(high),
           name: formName,
           phone: formPhone,
           bouquet: bouquetTitle,
@@ -142,6 +144,7 @@ export default function HomePage() {
       const data = await response.json();
 
       if (response.ok) {
+        retry.current=null;
         alert('Дякуємо! Запит надіслано. Ми зв’яжемося з вами найближчим часом.');
         setIsModalOpen(false);
         setFormName('');
@@ -161,11 +164,11 @@ export default function HomePage() {
 
   const priceRanges = [
     { id: 'ALL', label: 'Усі ціни' },
-    { id: 'UP_TO_1000', label: 'До 1000 ₴' },
-    { id: '1000_2000', label: '1000 - 2000 ₴' },
-    { id: '2000_3000', label: '2000 - 3000 ₴' },
-    { id: '3000_4000', label: '3000 - 4000 ₴' },
-    { id: '4000_6000', label: '4000 - 6000 ₴' },
+    { id: 'UP_TO_1000', label: 'Менше 1 000 ₴' },
+    { id: '1000_2000', label: '1000–1999 ₴' },
+    { id: '2000_3000', label: '2000–2999 ₴' },
+    { id: '3000_4000', label: '3000–3999 ₴' },
+    { id: '4000_6000', label: '4000–5999 ₴' },
     { id: 'FROM_6000', label: 'Від 6000 ₴' },
   ];
 
@@ -273,7 +276,7 @@ export default function HomePage() {
           </h1>
 
           <p className="text-sm sm:text-base md:text-lg text-gray-600 leading-relaxed max-w-2xl mx-auto font-light">
-           Доставка квітів у Винники, Лисиничі, Підбірці, прилеглі райони та Львів. Робимо букети зі свіжих троянд для будь-якої нагоди. Завітайте до нашої кав'ярні-квіткарні або замовляйте онлайн.
+           Доставка квітів у Винники, Лисиничі, Підбірці, прилеглі райони та Львів. Робимо букети зі свіжих троянд для будь-якої нагоди. Завітайте до нашої кав’ярні-квіткарні або замовляйте онлайн.
           </p>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
@@ -335,7 +338,7 @@ export default function HomePage() {
                       {item.image?<img loading="lazy" decoding="async" src={item.image} alt={item.name} className="size-full object-cover"/>:'Без фото'}
                     </div>
                     <div className="choice">
-                      <strong>{parsePrice(item.price)?parsePrice(item.price).toLocaleString('uk-UA')+' ₴':item.price}</strong>
+                      <strong style={parsePrice(item.price)<500?{fontSize:15,whiteSpace:"normal"}:undefined}>{parsePrice(item.price)>=500?parsePrice(item.price).toLocaleString('uk-UA')+' ₴':samplePrice(item)}</strong>
                       <button onClick={()=>openOrderModal(item.id)}>Замовити схожий</button>
                     </div>
                   </article>
@@ -418,7 +421,7 @@ export default function HomePage() {
       {/* CONTACTS */}
       <section id="contacts" className="py-16 px-4 sm:px-6 bg-white border-t border-[#F0ECE1]">
         <div className="max-w-4xl mx-auto text-center space-y-8">
-          <span className="text-[#556B2F] font-bold text-xs tracking-[0.2em] uppercase">Зв'язок з нами</span>
+          <span className="text-[#556B2F] font-bold text-xs tracking-[0.2em] uppercase">Зв’язок з нами</span>
           <h2 className="text-3xl sm:text-5xl font-['Bodoni_Moda'] font-bold text-[#6E3613]">
             Контакти
           </h2>
@@ -554,7 +557,7 @@ export default function HomePage() {
                   )}
                   <div className="min-w-0 flex-1">
                     <h4 className="font-bold text-xs text-[#1A1A1A] truncate">{currentProductObj.name}</h4>
-                    <p className="text-xs text-[#6E3613] font-semibold">{currentProductObj.price}</p>
+                    <p className="text-xs text-[#6E3613] font-semibold">{samplePrice(currentProductObj)}</p>
                   </div>
                 </div>
               )}
@@ -581,11 +584,11 @@ export default function HomePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Ім'я</label>
+                    <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Ім’я</label>
                     <input 
                       required 
                       type="text" 
-                      value={formName}
+                      maxLength={100} value={formName}
                       onChange={(e) => setFormName(e.target.value)}
                       placeholder="Іванна" 
                       className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#556B2F]" 
@@ -596,7 +599,7 @@ export default function HomePage() {
                     <input 
                       required 
                       type="tel" 
-                      value={formPhone}
+                      maxLength={30} value={formPhone}
                       onChange={(e) => setFormPhone(e.target.value)}
                       placeholder="+380..." 
                       className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#556B2F]" 
@@ -637,7 +640,7 @@ export default function HomePage() {
                     <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Адреса доставки</label>
                     <input 
                       type="text" 
-                      value={formAddress}
+                      maxLength={452} value={formAddress}
                       onChange={(e) => setFormAddress(e.target.value)}
                       placeholder="м. Львів, вул. ..." 
                       className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#556B2F]" 
@@ -649,7 +652,7 @@ export default function HomePage() {
                   <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Коментар / Листівка</label>
                   <textarea 
                     rows={2} 
-                    value={formComment}
+                    maxLength={500} value={formComment}
                     onChange={(e) => setFormComment(e.target.value)}
                     placeholder="Текст для листівки чи час..." 
                     className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs focus:outline-none focus:border-[#556B2F] resize-none"
