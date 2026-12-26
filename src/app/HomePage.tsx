@@ -83,12 +83,14 @@ export default function HomePage() {
     };
   }, [isModalOpen, isMobileMenuOpen]);
 
+  const [ready,setReady]=useState(false);
+  const [low,setLow]=useState(500);
+  const [high,setHigh]=useState(700);
   const openOrderModal = (productId = '') => {
-    if (productId) {
-      setSelectedProductId(productId);
-    } else if (products.length > 0) {
-      setSelectedProductId(products[0].id || products[0].name);
-    }
+    const price=parsePrice(products.find(p=>p.id===productId)?.price||'');
+    const start=Math.max(500,500+200*Math.floor((price-500)/200));
+    setLow(start);setHigh(start+200);
+    setSelectedProductId(productId);
     setIsModalOpen(true);
     setIsMobileMenuOpen(false);
   };
@@ -119,7 +121,7 @@ export default function HomePage() {
     setIsSubmitting(true);
 
     const selectedProduct = products.find(p => p.id === selectedProductId || p.name === selectedProductId);
-    const bouquetTitle = selectedProduct ? `${selectedProduct.name} (${selectedProduct.price})` : 'Консультація / Інший букет';
+    const bouquetTitle = (selectedProduct ? 'Замовити схожий · зразок №'+selectedProduct.id+' · '+selectedProduct.name.trim()+' ('+selectedProduct.price.trim()+')' : 'Підібрати мені букет')+' · Бюджет '+low+'–'+high+' грн';
     const addressInfo = deliveryType === 'delivery' ? (formAddress || 'Адресу не вказано') : 'Самовивіз з кав’ярні (Тракт Глинянський, 1Е)';
 
     try {
@@ -138,7 +140,7 @@ export default function HomePage() {
       const data = await response.json();
 
       if (response.ok) {
-        alert('Дякуємо! Ваше замовлення успішно прийнято. Ми зв’яжемося з вами найближчим часом.');
+        alert('Дякуємо! Запит надіслано. Ми зв’яжемося з вами найближчим часом.');
         setIsModalOpen(false);
         setFormName('');
         setFormPhone('');
@@ -277,24 +279,25 @@ export default function HomePage() {
               onClick={() => openOrderModal()}
               className="w-full sm:w-auto bg-[#556B2F] hover:bg-[#435525] text-white px-8 py-3.5 rounded-full font-semibold transition-all shadow-lg uppercase tracking-[0.15em] text-xs cursor-pointer"
             >
-              Замовити букет
+              Підібрати мені букет
             </button>
             <a
               href="#catalog"
               className="w-full sm:w-auto border border-[#6E3613] text-[#6E3613] px-8 py-3.5 rounded-full font-semibold hover:bg-[#6E3613] hover:text-white transition-all uppercase tracking-[0.15em] text-xs text-center"
             >
-              Переглянути вітрину
+              {ready?'Переглянути вітрину':'Переглянути каталог'}
             </a>
           </div>
         </div>
       </section>
 
-      <Showcase compact />
       <section id="catalog" className="py-12 px-4 sm:px-6 bg-white border-b border-[#F0ECE1]">
         <div className="max-w-5xl mx-auto text-center space-y-6">
           <h2 className="text-2xl sm:text-3xl font-['Bodoni_Moda'] uppercase tracking-[0.15em] text-[#6E3613] font-bold">
             Каталог букетів
           </h2>
+          <Showcase compact onReady={setReady}/>
+          <h3 className="pt-3 font-serif text-2xl sm:text-3xl text-[#6E3613]">Букети на замовлення</h3>
 
           <div className="flex flex-wrap justify-center gap-2 max-w-3xl mx-auto">
             {priceRanges.map((btn) => (
@@ -329,7 +332,7 @@ export default function HomePage() {
                   <div className="h-72 sm:h-80 bg-gray-100 relative flex items-center justify-center overflow-hidden">
                     {item.image ? (
                       <img 
-                        src={item.image} 
+                        loading="lazy" decoding="async" src={item.image} 
                         alt={item.name} 
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                       />
@@ -344,13 +347,13 @@ export default function HomePage() {
                   </div>
                   <div className="p-5 sm:p-6 space-y-4 flex-1 flex flex-col justify-between">
                     <h3 className="font-['Bodoni_Moda'] font-bold text-lg sm:text-xl text-[#1A1A1A]">{item.name}</h3>
-                    <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                    <div className="flex flex-wrap gap-2 items-center justify-between pt-3 border-t border-gray-100">
                       <span className="font-bold text-[#6E3613] text-lg sm:text-xl">{item.price}</span>
                       <button
                         onClick={() => openOrderModal(item.id)}
                         className="border border-[#6E3613] text-[#6E3613] hover:bg-[#6E3613] hover:text-white px-5 py-2 rounded-full text-xs font-semibold transition-all uppercase tracking-wider cursor-pointer"
                       >
-                        Замовити
+                        Замовити схожий
                       </button>
                     </div>
                   </div>
@@ -544,9 +547,9 @@ export default function HomePage() {
             
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
               <div>
-                <span className="text-[9px] font-bold tracking-[0.2em] text-[#556B2F] uppercase block">Оформлення</span>
+                <span className="text-[9px] font-bold tracking-[0.2em] text-[#556B2F] uppercase block">Запит флористу</span>
                 <h3 className="text-base sm:text-lg font-['Bodoni_Moda'] font-bold text-[#6E3613]">
-                  Замовити композицію
+                  {currentProductObj?'Замовити схожий':'Підібрати мені букет'}
                 </h3>
               </div>
               <button 
@@ -574,20 +577,24 @@ export default function HomePage() {
               )}
 
               <form onSubmit={handleSubmitOrder} className="space-y-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Обраний букет</label>
-                  <select 
-                    value={selectedProductId}
-                    onChange={(e) => setSelectedProductId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs font-medium focus:outline-none focus:border-[#556B2F] bg-white"
-                  >
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} {p.price ? `— ${p.price}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <fieldset className="rounded-xl bg-[#f6f7ef] p-3 text-[#344520]">
+                  <legend className="font-semibold text-sm">Бюджет букета, грн</legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(['Від','До'] as const).map((label,i)=>{
+                      const v=i?high:low, min=i?low+200:500;
+                      function change(n:number){
+                        if(i)setHigh(n);else{setLow(n);setHigh(Math.max(high,n+200))}
+                      }
+                      return <div key={label}><label htmlFor={'budget'+i} className="text-xs">{label}</label>
+                      <div className="flex items-center rounded-xl bg-white border border-[#dedfd3]">
+                      <button type="button" aria-label={'Зменшити «'+label+'»'} disabled={v<=min} className="w-10 h-11 text-xl disabled:opacity-30" onClick={()=>change(v-200)}>−</button>
+                      <input id={'budget'+i} className="min-w-0 w-full text-center font-semibold text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" type="number" inputMode="numeric" required min={min} step={200} value={v||''} onChange={e=>change(Number(e.target.value))}/>
+                      <button type="button" aria-label={'Збільшити «'+label+'»'} className="w-10 h-11 text-xl" onClick={()=>change(v+200)}>+</button>
+                      </div></div>
+                    })}
+                  </div>
+                  <p className="mt-1 text-xs">Від 500 грн · крок 200 грн</p>
+                </fieldset>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
@@ -671,7 +678,7 @@ export default function HomePage() {
                   disabled={isSubmitting}
                   className="w-full bg-[#556B2F] hover:bg-[#435525] text-white py-3 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
                 >
-                  {isSubmitting ? 'Надсилання...' : 'Підтвердити замовлення'}
+                  {isSubmitting ? 'Надсилання...' : 'Надіслати запит'}
                 </button>
               </form>
             </div>
