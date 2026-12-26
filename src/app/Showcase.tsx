@@ -38,6 +38,7 @@ function Purchase({label,b}:{label:string;b:Bouquet}){
  <iframe title="Оформлення замовлення" allow="clipboard-write" src={url}/></dialog>,document.body)}</>
 }
 type Bouquet={id:string;price:number;description:string;photo:string;gallery?:Record<string,string>};
+const isDessert=(b:Bouquet)=>/^коробка з десертами/i.test(b.description?.trim()||'');
 function Product({b,first,compact=false}:{b:Bouquet;first:boolean;compact?:boolean}){
  const pics=Object.values(b.gallery||{cover:b.photo});
  const [index,choose]=useState(0);
@@ -51,8 +52,8 @@ function Product({b,first,compact=false}:{b:Bouquet;first:boolean;compact?:boole
  <div className="photos"><button type="button" className="cover" aria-label="Збільшити фото букета" {...swipe} onClick={()=>dialog.current?.showModal()}>
  <img src={pics[n]} alt={alt} loading={first?'eager':'lazy'}/><span className="zoom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span></button>
  {pics.length>1&&<div className="film">{pics.map((src,i)=><button key={src} aria-pressed={n===i} aria-label={'Фото '+(i+1)+' з '+pics.length} onClick={()=>choose(i)}><img loading="lazy" alt="" src={src}/></button>)}</div>}</div>
- <div className="choice"><span className="available">{compact?'Цей букет зараз у наявності':'У наявності'}</span>
- {b.description&&<p>{b.description}</p>}
+ <div className="choice"><span className="available">{compact&&!isDessert(b)?'Цей букет зараз у наявності':'У наявності'}</span>
+ {b.description&&(compact&&b.description.length>70?<details style={{width:'100%',fontSize:14,overflowWrap:'anywhere'}}><summary style={{cursor:'pointer'}}>{isDessert(b)?'Коробка з десертами':'Опис букета'}</summary><p>{b.description}</p></details>:<p>{b.description}</p>)}
  <strong>{b.price.toLocaleString('uk-UA')} грн</strong>
  <Purchase b={b} label={label}/></div>
  <dialog ref={dialog} aria-label="Фото букета" onKeyDown={e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}}>
@@ -113,6 +114,6 @@ export default function Showcase({compact=false,range,fits,renderGrid}:Options){
   if(!compact)return <main className="garden-shop">{styles}<header><img src="/logo.png" alt="Kvitka Garden"/><h1>Букети в наявності</h1></header>
   <div role="status">{failed?<><p>Не вдалося завантажити букети.</p><button className="mt-4 underline" onClick={()=>location.reload()}>Спробувати ще</button></>:!items?'Завантаження…':!items.length?'Зараз на вітрині немає готових букетів.':''}</div>
   <div className="bouquets">{items?.map((b,i)=><Product key={b.id} b={b} first={i===0}/>)}</div></main>;
-  const visible=items?.filter(b=>!fits||fits(b.price));
+  const visible=items?.filter(b=>!fits||fits(b.price)).sort((a,b)=>Number(isDessert(a))-Number(isDessert(b)));
   return <>{styles}{renderGrid?.(visible?.map(b=><Product key={b.id} b={b} first={false} compact/>),visible?.length,failed)}</>;
 }
