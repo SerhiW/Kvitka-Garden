@@ -54,6 +54,7 @@ function CameraRoll(){
  <a href={photo.url} download={photo.file.name}>Завантажити файл</a><button type="button" onClick={()=>void remove()}>Видалити локальну копію</button></div></>}
  </details>}</>
 }
+ function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
 function Photos({edit}:{edit:boolean}){
  const [files,update]=useState<{file:File,url:string,camera:boolean}[]>([]);
  const [error,note]=useState('');
@@ -64,7 +65,7 @@ function Photos({edit}:{edit:boolean}){
  const stream=useRef<MediaStream|null>(null);
  const [android,setAndroid]=useState(false),[shooting,setShooting]=useState(false);
  function stop(){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null}
- useEffect(()=>{setAndroid(/Android/i.test(navigator.userAgent)&&!navigator.userAgent.includes('KvitkaNative/'));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
+ useEffect(()=>{const device=/Android/i.test(navigator.userAgent)&&!navigator.userAgent.includes('KvitkaNative/');queueMicrotask(()=>setAndroid(device));window.addEventListener('pagehide',stop);return()=>{stop();window.removeEventListener('pagehide',stop)}},[]);
  useEffect(()=>{const form=wrap.current?.closest('form');function attach(ev:FormDataEvent){files.forEach(x=>ev.formData.append('photo',x.file))}form?.addEventListener('formdata',attach);return()=>form?.removeEventListener('formdata',attach)},[files]);
  useEffect(()=>{
  const box=wrap.current;if(!box||!navigator.userAgent.includes('KvitkaNative/3'))return;
@@ -98,7 +99,7 @@ function Photos({edit}:{edit:boolean}){
  async function shoot(){const track=stream.current?.getVideoTracks()[0];if(!track||shooting)return;setShooting(true);
  try{const Capture=(window as unknown as {ImageCapture?:new(t:MediaStreamTrack)=>{takePhoto:()=>Promise<Blob>}}).ImageCapture;
  if(!Capture)throw Error();const blob=await new Capture(track).takePhoto();if(!blob.size||!track.enabled||track.readyState!=='live')throw Error();const file=new File([blob],'photo.'+(blob.type.split('/')[1]||'jpg'),{type:blob.type||'image/jpeg'});acceptFiles([file],true)}catch{note('Спробуйте кнопку «Системна камера» для знімка в повній якості.')}finally{stop();modal.current?.close();setShooting(false)}}
- function download(file:File,url:string){const a=document.createElement('a');a.href=url;a.download='Kvitka-'+Date.now()+'-'+file.name;document.body.append(a);a.click();a.remove()}
+
  async function share(file:File,url:string){try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e instanceof Error&&e.name==='AbortError')return}download(file,url)}
  function add(input:HTMLInputElement){const picked=Array.from(input.files||[]);if(!picked.length)return;input.value='';acceptFiles(picked,input.hasAttribute('capture')&&!navigator.userAgent.includes('KvitkaNative/'))}
  function acceptFiles(picked:File[],camera:boolean){camera=camera&&!appleDevice();if(camera&&!navigator.userAgent.includes('KvitkaNative/'))for(const file of picked){const original=URL.createObjectURL(file);download(file,original);setTimeout(()=>URL.revokeObjectURL(original),120000)}if(files.length+picked.length>6){note('Максимум 6 фото');return}note('');update([...files,...picked.map(file=>({file,camera,url:preview(file)}))])}
