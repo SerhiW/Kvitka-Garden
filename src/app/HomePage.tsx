@@ -68,11 +68,7 @@ export default function HomePage() {
       }
     }
 
-    if (GOOGLE_SHEET_CSV_URL) {
-      fetchProducts();
-    } else {
-      setLoading(false);
-    }
+    void fetchProducts();
   }, []);
 
   useEffect(() => {
@@ -268,7 +264,7 @@ export default function HomePage() {
           </h1>
 
           <p className="text-sm sm:text-base md:text-lg text-gray-600 leading-relaxed max-w-2xl mx-auto font-light">
-           Доставка квітів у Винники, Лисиничі, Підбірці, прилеглі райони та Львів. Робимо букети зі свіжих троянд для будь-якої нагоди. Завітайте до нашої кав'ярні-квіткарні або замовляйте онлайн.
+           Доставка квітів у Винники, Лисиничі, Підбірці, прилеглі райони та Львів. Робимо букети зі свіжих троянд для будь-якої нагоди. Завітайте до нашої кав’ярні-квіткарні або замовляйте онлайн.
           </p>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
@@ -430,7 +426,7 @@ export default function HomePage() {
       {/* CONTACTS */}
       <section id="contacts" className="py-16 px-4 sm:px-6 bg-white border-t border-[#F0ECE1]">
         <div className="max-w-4xl mx-auto text-center space-y-8">
-          <span className="text-[#556B2F] font-bold text-xs tracking-[0.2em] uppercase">Зв'язок з нами</span>
+          <span className="text-[#556B2F] font-bold text-xs tracking-[0.2em] uppercase">Зв’язок з нами</span>
           <h2 className="text-3xl sm:text-5xl font-['Bodoni_Moda'] font-bold text-[#6E3613]">
             Контакти
           </h2>
@@ -589,7 +585,7 @@ export default function HomePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Ім'я</label>
+                    <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Ім’я</label>
                     <input 
                       required 
                       type="text" 

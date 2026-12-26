@@ -585,7 +585,7 @@ function QuickRemoval(){
   try{const res=await fetch('/api/showcase?admin=1',{cache:'no-store'});if(!res.ok)throw Error();const rows=await res.json();if(!Array.isArray(rows))throw Error();setList(rows.filter(item=>item.status==='В наявності'));pick([])}catch{fail('Не вдалося завантажити вітрину.')}
   finally{lock(false)}
  }
- useEffect(()=>{void load()},[]);
+ useEffect(()=>{const t=setTimeout(()=>void load(),0);return()=>clearTimeout(t)},[]);
  const selected=new Set(picked.map(x=>x.id));
  const available=list?.filter(x=>!selected.has(x.id));
  function undo(id:string){pick(prev=>prev.filter(x=>x.id!==id));if(picked.length===1)review.current?.close()}
@@ -678,6 +678,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     if(!authenticated||busy)return;
     const url=new URL(window.location.href),id=url.searchParams.get('order'),action=url.searchParams.get('do');
     if(!id||!action)return;
+    const task=window.setTimeout(()=>{
     window.history.replaceState(null,'',url.pathname);
     const o=orders.find(row=>row.id===id);
     if(!o||o.stage==='cancelled'||o.stage==='draft'){setError('Це замовлення недоступне.');return}
@@ -687,6 +688,8 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     if(o.stage==='completed'||(action==='confirm'&&o.stage==='confirmed')){setNotice('Цю дію вже виконано.');return}
     if(!window.confirm([action==='confirm'?'Підтвердити замовлення':'Завершити замовлення','№'+orderNumber(o),o.details.name,o.details.date,o.details.time,payments[o.payment]].filter(Boolean).join(' · ')+'?'))return;
     void run(async()=>{await api({action,id,revision:o.revision});await refresh();setNotice('Замовлення №'+orderNumber(o)+(action==='confirm'?' підтверджено.':' виконано.'))});
+    },0);
+    return ()=>window.clearTimeout(task);
   },[authenticated,busy,orders]);
   useEffect(()=>{
     const panel=stockPanel.current;
@@ -734,9 +737,9 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
 
   useEffect(() => {
     if(mailCode(window.location.href)){
-      setMailLink(window.location.href);mailStep('verify');
+      const link=window.location.href;queueMicrotask(()=>{setMailLink(link);mailStep('verify')});
       window.history.replaceState(null,'',window.location.pathname);
-    }else if(window.location.search==='?recover=1')mailStep('request');
+    }else if(window.location.search==='?recover=1')queueMicrotask(()=>mailStep('request'));
     const key = new URLSearchParams(window.location.hash.slice(1)).get('access');
     if (key !== null) window.history.replaceState(null, '', window.location.pathname + window.location.search);
     const session = key ? api({ action: 'login', password: key }) : Promise.resolve();
@@ -754,7 +757,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     if (!authenticated) return;
     try {
       const draft = sessionStorage.getItem(entryDraft);
-      if (draft) setEntry(JSON.parse(draft) as Entry);
+      if (draft){const saved=JSON.parse(draft) as Entry; queueMicrotask(()=>setEntry(current=>current??saved));}
     } catch { /* Browser storage can be disabled. */ }
   }, [authenticated]);
 
@@ -769,10 +772,10 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   useEffect(() => {
     if (!selected || !dirty || busy || saveFailed) return;
     const draft = selected;
+    const timer = window.setTimeout(async () => {
     if([draft.details.phone,draft.details.recipientPhone].some(p=>p&&!new RegExp('^'+phonePattern+'$').test(p))){
       setError('Перевірте телефон. Потрібно щонайменше 7 цифр.');setSaveFailed(true);return;
     }
-    const timer = window.setTimeout(async () => {
       setBusy(true);
       setError('');
       try {
