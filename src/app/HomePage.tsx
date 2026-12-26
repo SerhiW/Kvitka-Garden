@@ -291,45 +291,39 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="catalog" className="py-12 px-4 sm:px-6 bg-white border-b border-[#F0ECE1]">
-        <div className="max-w-5xl mx-auto text-center space-y-6">
-          <h2 className="text-2xl sm:text-3xl font-['Bodoni_Moda'] uppercase tracking-[0.15em] text-[#6E3613] font-bold">
-            Каталог букетів
-          </h2>
+      <div id="catalog" className="scroll-mt-24 bg-[#FAF8F5] px-4 sm:px-6 py-9 sm:py-14">
+        <div className="max-w-6xl mx-auto space-y-10 sm:space-y-14">
           <Showcase compact onReady={setReady}/>
-          <h3 className="pt-3 font-serif text-2xl sm:text-3xl text-[#6E3613]">Букети на замовлення</h3>
-
-          <div className="flex flex-wrap justify-center gap-2 max-w-3xl mx-auto">
-            {priceRanges.map((btn) => (
-              <button
-                key={btn.id}
-                onClick={() => setActiveRange(btn.id)}
-                className={`py-2 px-4 rounded-full text-[11px] sm:text-xs font-semibold tracking-wider uppercase transition-all border cursor-pointer ${
-                  activeRange === btn.id
-                    ? 'bg-[#556B2F] text-white border-[#556B2F] shadow-md'
-                    : 'bg-[#FAF8F5] text-[#6E3613] border-[#F0ECE1] hover:bg-[#F0ECE1]'
-                }`}
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="py-12 sm:py-16 px-4 sm:px-6 bg-[#FAF8F5]">
-        <div className="max-w-[1440px] mx-auto">
+          <section aria-labelledby="made-title">
+            <div className="text-center mb-5 sm:mb-7">
+              <h2 id="made-title" className="font-['Bodoni_Moda'] text-[30px] sm:text-[40px] leading-tight font-bold text-[#6E3613] [text-wrap:balance]">Каталог букетів на замовлення</h2>
+              <p className="mt-2 text-sm sm:text-base leading-relaxed text-[#635747] [text-wrap:balance]">Оберіть зразок, а ми зберемо схожий букет за вашим бюджетом.</p>
+              <label className="mt-5 mx-auto flex md:hidden max-w-md items-center justify-between gap-3 rounded-2xl border border-[#ded8cb] bg-white px-4 text-sm text-[#594433]">
+                Ціна
+                <select className="min-h-12 min-w-0 grow text-right text-base text-[#405424] font-semibold" value={activeRange} onChange={e=>setActiveRange(e.target.value)}>
+                  {priceRanges.map(btn=><option key={btn.id} value={btn.id}>{btn.label}</option>)}
+                </select>
+              </label>
+              <div role="group" aria-label="Ціна букета" className="mt-6 hidden md:flex flex-wrap justify-center gap-2">
+                {priceRanges.map(btn=>(
+                  <button key={btn.id} type="button" aria-pressed={activeRange===btn.id} onClick={()=>setActiveRange(btn.id)}
+                    className={`min-h-11 px-4 rounded-full text-sm font-medium border transition-colors cursor-pointer ${activeRange===btn.id?'bg-[#556B2F] text-white border-[#556B2F]':'bg-white text-[#6E3613] border-[#e5ddce] hover:border-[#556B2F]'}`}>
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           {loading ? (
             <div className="text-center py-16 text-gray-400 font-light text-sm">Завантаження каталогу...</div>
           ) : filteredProducts.length === 0 ? (
             <div className="text-center py-16 text-gray-500 font-light text-sm">
-              У цьому ціновому діапазоні букетів не знайдено.
+              У цьому діапазоні поки немає зразків.<button type="button" onClick={()=>setActiveRange('ALL')} className="mt-3 block mx-auto underline text-[#405424]">Показати всі ціни</button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 sm:gap-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
               {filteredProducts.map((item) => (
                 <div key={item.id} className="bg-white rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 group flex flex-col border border-gray-100">
-                  <div className="h-72 sm:h-80 bg-gray-100 relative flex items-center justify-center overflow-hidden">
+                  <div className="aspect-[4/5] bg-gray-100 relative flex items-center justify-center overflow-hidden">
                     {item.image ? (
                       <img 
                         loading="lazy" decoding="async" src={item.image} 
@@ -360,15 +354,15 @@ export default function HomePage() {
                 </div>
                 
               ))}
-              <p className="text-sm text-gray-500 my-4 text-center">
+              <p className="col-span-full max-w-2xl mx-auto text-sm text-gray-500 mt-1 text-center">
                       Наявність квітів та їхня ціна можуть змінюватися залежно від сезону і наявності. Перед замовленням рекомендуємо уточнити актуальний асортимент та ціну.
               </p>
             </div>
           )}
+          </section>
         </div>
-      </section>
+      </div>
 
-      
       <section id="why-us" className="py-16 sm:py-24 px-4 sm:px-6 bg-white overflow-hidden">
         <div className="max-w-3xl mx-auto text-center space-y-12">
           <h2 className="text-3xl sm:text-5xl font-['Bodoni_Moda'] font-bold text-[#6E3613]">
