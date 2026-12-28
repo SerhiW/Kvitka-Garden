@@ -367,3 +367,16 @@ export async function notificationState(id:string,state:string){
   return commit([{update:{name:documentName(orders+'/'+id),fields:encode({notification:state})},updateMask:{fieldPaths:['notification']},currentDocument:{exists:true}}]);
 }
 export async function lookupOrder(id:string){const doc=await get(orders+'/'+id);return doc&&asOrder(doc)}
+
+// Bounded replay protection. No handles, message content or contact details.
+export async function claimDirect(key:string){
+ const path='flowerOrderSettings/direct'+key[0];
+ for(let i=0;i<4;i++){
+  const doc=await get(path);
+  const now=Date.now();
+  const recent=Object.fromEntries(Object.entries(decode(doc?.fields)).filter(([,stamp])=>Number(stamp)>now-3600000));
+  if(recent[key])return false;
+  if(await commit([{update:{name:documentName(path),fields:encode({...recent,[key]:now})},currentDocument:doc?updateTime(doc):{exists:false}}]))return true;
+ }
+ throw Error('Direct state busy');
+}

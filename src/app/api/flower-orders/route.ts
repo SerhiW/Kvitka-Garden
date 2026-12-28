@@ -1,3 +1,4 @@
+import { direct } from './direct';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { channels, customerTypes, fields, payments, stages, type Details, type Order } from '../../flower-order-fields';
@@ -153,6 +154,7 @@ async function dailyStats() {
 }
 
 export async function GET(request: Request) {
+  if(new URL(request.url).searchParams.get('hook')==='instagram')return withFirestoreIdentity(request,()=>direct(request));
   return withFirestoreIdentity(request, () => getOrders(request));
 }
 
@@ -275,6 +277,7 @@ async function notifyTelegram(order: Order) {
 }
 
 export async function POST(request: Request) {
+  if(new URL(request.url).searchParams.get('hook')==='instagram')return withFirestoreIdentity(request,()=>direct(request));
   return withFirestoreIdentity(request, () => updateOrders(request));
 }
 
