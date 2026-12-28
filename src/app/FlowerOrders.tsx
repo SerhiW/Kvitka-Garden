@@ -300,13 +300,68 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     }
   }
 
+  const [review, setReview] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    heading.current?.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+  }, [review, saved]);
+  function goToStep(next: boolean) {
+    moved.current = true;
+    setCopyStatus('');
+    setError('');
+    setReview(next);
+  }
+  const showcasePrice = details.bouquet?.startsWith('Вітрина №')
+    ? details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] : undefined;
+  const paymentPanel = (
+          <section>
+            <h2>Реквізити для оплати</h2>
+            {bankAccount ? <div className="ko-bank">
+              <div><strong>ФОП Бабій Сергій Петрович</strong>
+                <p>IBAN <span>{bankAccount}</span></p></div>
+              <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
+            </div> : <p>Реквізити надішлемо після підтвердження замовлення.</p>}
+            {copyStatus && <p role="status">{copyStatus}</p>}
+            <div className="ko-payment-notes">
+              <div>
+                <h3>Передоплата</h3>
+                <p>{details.recipientType === 'other'
+                    ? <><strong>Повна передоплата</strong> — букет отримує інша людина.</>
+                    : <><strong>200 грн</strong> — ви отримуєте букет самі.</>}</p>
+              </div>
+              {details.method === 'delivery' && <div>
+                <h3>Доставка</h3>
+                <p>Якщо потрібна доставка, перед оплатою уточніть, будь ласка, її вартість з нами в чаті.</p>
+              </div>}
+              <div>
+                <h3>Вартість букета</h3>
+                <p>{details.orderTotal ? <strong>{details.orderTotal} грн</strong> : showcasePrice ? <strong>{showcasePrice}</strong> : 'Вартість букета повідомимо в чаті.'}</p>
+              </div>
+              <div>
+                {details.method==='delivery'&&details.deliveryFee&&<><p>Доставка · {details.deliveryFee} грн</p>{total(details)!==null&&<p><strong>Разом {money.format(total(details)!)}</strong></p>}</>}
+                <h3>Призначення платежу</h3>
+                <p>{paymentPurpose}</p>
+              </div>
+              <div>
+                <h3>Підтвердження оплати</h3>
+                <p>Після оплати надішліть скриншот підтвердження в чаті.</p>
+              </div>
+            </div>
+          </section>
+  );
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || blocked || saved) return;
     if(details.date&&details.date<kyivDate(0)){setError('Оберіть сьогоднішню або майбутню дату.');return}
     if (details.budgetMin && details.budgetMax && Number(details.budgetMin) > Number(details.budgetMax)) {
       setError('Бюджет «від» має бути меншим або дорівнювати бюджету «до».');
       return;
     }
+    if (!review) { goToStep(true); return; }
     setBusy(true);
     setError('');
     try {
@@ -339,21 +394,26 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
     <header className="ko-order-brand">
       <a href="https://www.kvitka.lviv.ua/">Kvitka.garden</a>
       {!saved && <>
-        <h1>Оформлення замовлення</h1>
-        <p>Ти на правильному шляху.</p>
+        <h1 ref={heading} tabIndex={-1}>{review ? (details.method === 'delivery' ? 'Оплата та доставка' : 'Оплата') : 'Оформлення замовлення'}</h1>
+        <p>Крок {review ? 2 : 1} із 2</p>
       </>}
     </header>
     {saved ? <section className="ko-order-success" role="status">
-      <h1>Замовлення отримали.</h1>
+      <h1 ref={heading} tabIndex={-1}>Замовлення отримали.</h1>
       <p className="mt-3 text-[var(--order-muted)]">Усе вийшло! Ти сьогодні молодець.</p>
       <picture className="ko-order-success-art">
         <source media="(prefers-reduced-motion: reduce)" srcSet="/kvitka-thank-you.webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/kvitka-thank-you-wink.webp" alt="Дякуємо за замовлення! Kvitka Garden" width={560} height={719} />
       </picture>
+      <details className="ko-order-form">
+        <summary style={{cursor:'pointer'}}>Реквізити для оплати</summary>
+        {paymentPanel}
+      </details>
     </section> :
       <form onSubmit={submit} className="ko-panel ko-order-form">
         <fieldset disabled={busy || blocked}>
+          {!review ? <>
           {details.bouquet && <section>
             <h2>Вартість букету</h2>
             {details.bouquet.startsWith('Вітрина №') ? <><p>{details.bouquet.match(/•\s*(\d+\s*грн)/)?.[1] || 'уточніть у флориста'}</p></> : <p>{details.bouquet}</p>}
@@ -384,6 +444,9 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
               Увімкнути автозаповнення
             </button>
           } />
+          <OrderCardFields details={details} change={change} />
+          </> : <>
+            {paymentPanel}
           {details.method === 'delivery' && <section>
             <h2>Умови доставки</h2>
             <p><b>📍 м. Винники, с. Лисиничі, с. Підбірці та Тракт Глинянський</b><br />
@@ -392,44 +455,10 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
             <p><b>🚕 Інші райони Львова</b> — доставка службою таксі за її тарифами.</p>
             <p><b>🕒 Час доставки</b> у формі є орієнтовним. Доставка на конкретну годину можлива лише за попередньою домовленістю та за наявності такої можливості.</p>
           </section>}
-          <OrderCardFields details={details} change={change} />
-          <section>
-            <h2>Реквізити для оплати</h2>
-            {bankAccount ? <div className="ko-bank">
-              <div><strong>ФОП Бабій Сергій Петрович</strong>
-                <p>IBAN <span>{bankAccount}</span></p></div>
-              <button type="button" onClick={() => void copy(bankAccount, 'IBAN')}>Скопіювати IBAN</button>
-            </div> : <p>Реквізити надішлемо після підтвердження замовлення.</p>}
-            {copyStatus && <p role="status">{copyStatus}</p>}
-            <div className="ko-payment-notes">
-              <div>
-                <h3>Передоплата</h3>
-                <ul>
-                  <li><strong>200 грн</strong>, якщо ви отримуєте букет самі.</li>
-                  <li><strong>Повна передоплата</strong>, якщо букет отримує інша людина.</li>
-                </ul>
-              </div>
-              {details.method === 'delivery' && <div>
-                <h3>Доставка</h3>
-                <p>Якщо потрібна доставка, перед оплатою уточніть, будь ласка, її вартість з нами в чаті.</p>
-              </div>}
-              { (!details.bouquet?.startsWith('Вітрина №') || !!details.orderTotal) && <div>
-                <h3>Вартість букета</h3>
-                <p>{details.orderTotal ? <strong>{details.orderTotal} грн</strong> : 'Вартість букета повідомимо в чаті.'}</p>
-              </div>}
-              <div>
-                {details.method==='delivery'&&details.deliveryFee&&<><p>Доставка · {details.deliveryFee} грн</p>{total(details)!==null&&<p><strong>Разом {money.format(total(details)!)}</strong></p>}</>}
-                <h3>Призначення платежу</h3>
-                <p>{paymentPurpose}</p>
-              </div>
-              <div>
-                <h3>Підтвердження оплати</h3>
-                <p>Після оплати надішліть скриншот підтвердження в чаті.</p>
-              </div>
-            </div>
-          </section>
+          </>}
           <div className="ko-order-submit">
-            <button className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : 'Відправити замовлення'}</button>
+            {review && <button type="button" className="ko-text-button" onClick={() => goToStep(false)}>← Назад</button>}
+            <button key={String(review)} className="ko-send-order" type="submit">{busy ? 'Зачекайте…' : review ? 'Відправити замовлення' : 'Далі'}</button>
             <p>Використовуємо надані дані для оформлення та виконання замовлення.</p>
           </div>
         </fieldset>
