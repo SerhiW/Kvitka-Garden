@@ -99,6 +99,14 @@ export default function HomePage() {
     return parseInt(cleaned, 10) || 0;
   };
 
+  const openedSample=useRef(false);
+  useEffect(()=>{
+    const id=new URLSearchParams(location.search).get('sample');
+    if(!id||openedSample.current||!products.some(p=>p.id===id))return;
+    openedSample.current=true;
+    openOrderModal(id);
+  },[products,openOrderModal]);
+
   const fits = (p:number) => {
     if (activeRange === 'UP_TO_1000') return p < 1000;
     if (activeRange === '1000_2000') return p >= 1000 && p < 2000;
@@ -334,9 +342,9 @@ export default function HomePage() {
                 {cards}
                 {filteredProducts.map(item=>(
                   <article key={'sample-'+item.id}>
-                    <div className="cover">
+                    <a className="cover block" href={'/bukety-v-naiavnosti?buket=s-'+encodeURIComponent(item.id)}>
                       {item.image?<img loading="lazy" decoding="async" src={item.image} alt={item.name} className="size-full object-cover"/>:'Без фото'}
-                    </div>
+                    </a>
                     <div className="choice">
                       <strong style={parsePrice(item.price)<500?{fontSize:15,whiteSpace:"normal"}:undefined}>{parsePrice(item.price)>=500?parsePrice(item.price).toLocaleString('uk-UA')+' ₴':samplePrice(item)}</strong>
                       <button onClick={()=>openOrderModal(item.id)}>Замовити схожий</button>

@@ -1,10 +1,8 @@
-import type { MetadataRoute } from 'next';
-
-const siteUrl = 'https://www.kvitka.lviv.ua';
-
-export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    { url: siteUrl, changeFrequency: 'daily', priority: 1 },
-    { url: siteUrl + '/dostavka-kvitiv-vynnyky' },
-  ];
+import type {MetadataRoute} from 'next';
+import {origin,stock,samples,link} from './garden';
+export const revalidate=600;
+export default async function sitemap():Promise<MetadataRoute.Sitemap>{
+ const results=await Promise.allSettled([stock(),samples()]);
+ return [{url:origin,changeFrequency:'daily',priority:1},{url:origin+'/dostavka-kvitiv-vynnyky'},{url:origin+'/bukety-v-naiavnosti'},
+ ...results.flatMap(r=>r.status==='fulfilled'?r.value.map(f=>({url:link(f.id),images:[f.image]})):[])];
 }
