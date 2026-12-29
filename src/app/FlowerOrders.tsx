@@ -1057,13 +1057,21 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
         <h2>Замовлення за датою створення</h2>
         <style>{`
           .kg-created-date{min-width:0;grid-template-columns:minmax(0,1fr);text-align:center}
-          .kg-created-date input[type=date]{max-width:100%;margin:0 auto;text-align:center;display:block}
-          .kg-created-date input::-webkit-date-and-time-value{display:block;width:100%;margin:0;text-align:center}
+          .kg-date-frame{position:relative;display:grid;place-items:center;min-width:0;overflow:hidden;min-height:46px;box-sizing:border-box;border:1px solid #bcb4a6;border-radius:.5rem;background:white}
+          .kg-date-frame:focus-within{outline:2px solid #415425;outline-offset:2px}
+          .kg-date-frame input[type=date]{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:100%;min-height:44px;padding:0;margin:0;border:0;text-align:center;font-size:16px}
+          .kg-date-value{display:none}
+          @supports (-webkit-touch-callout:none){
+            .kg-date-frame input[type=date]{position:absolute;inset:0;opacity:0}
+            .kg-date-value{display:block;pointer-events:none;text-align:center;font-size:16px}
+          }
         `}</style>
         <label className="kg-created-date">Дата створення
-          <input aria-label="Дата створення" type="date" max={today} value={day}
-            style={{minWidth:0,width:'100%',minHeight:46,fontSize:16,boxSizing:'border-box'}}
-            onChange={e=>{const value=e.currentTarget.value;if(!value||value<=today)chooseDay(value===today?'':value)}}/>
+          <span className="kg-date-frame">
+            <span className="kg-date-value" aria-hidden="true">{displayDate(day)}</span>
+            <input aria-label="Дата створення" type="date" max={today} value={day}
+              onChange={e=>{const value=e.currentTarget.value;if(!value||value<=today)chooseDay(value===today?'':value)}}/>
+          </span>
         </label>
         <div className="ko-actions" style={{margin:'12px 0 0'}}>
           <button type="button" disabled={day===today} style={{flex:1}} onClick={()=>chooseDay('')}>Сьогодні</button>
