@@ -252,7 +252,7 @@ export async function firestoreUpdate(
   }
   const after = patch && { ...before, ...patch, revision: revision + 1 };
   const stock = await stockChanges(before,after);
-  if(before.stage==='draft'&&after?.stage==='new')Object.assign(after,{notification:'pending'});
+  if(before.stage==='draft'&&after?.stage==='new')Object.assign(after,{notification:'pending',submitted_at:new Date().toISOString()});
   const write = after ? { update: { name: doc.name, fields: encode(after) } } : { delete: doc.name };
   if (await commit([...stock, { ...write, currentDocument: updateTime(doc) }, ...metricWrites(before, after)])) return after ?? before;
 }
