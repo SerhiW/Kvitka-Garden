@@ -1002,8 +1002,19 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
             <a href="/app/work">Робочий календар<span>›</span></a>
           </div>
           <div className="kg-list">
-            <div className="kg-copy"><button type="button" disabled={busy||dirty} onClick={startOrder} style={{background:'transparent',color:'inherit',font:'inherit',textAlign:'left',flex:1,padding:0,minHeight:48}}>Нове замовлення</button><button aria-label="Скопіювати посилання на форму" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(location.origin+'/order');setNotice('Посилання скопійовано.')})}>Копіювати</button></div>
-            <button type="button" onClick={()=>navigate(4)}>Вітрина покупця<span>›</span></button>
+            {[
+              {title:'Нове замовлення', label:'Скопіювати посилання на форму', open:startOrder, disabled:busy||dirty, url:()=>location.origin+'/order'},
+              {title:'Вітрина покупця', label:'Скопіювати посилання на вітрину покупця', open:()=>navigate(4), disabled:false, url:()=>'https://www.kvitka.lviv.ua/bukety-v-naiavnosti'}
+            ].map(item=>(
+              <div className="kg-copy" key={item.title}>
+                <button type="button" disabled={item.disabled} onClick={item.open}
+                  style={{background:'transparent',color:'inherit',font:'inherit',textAlign:'left',flex:1,padding:0,minHeight:48}}>{item.title}</button>
+                <button type="button" aria-label={item.label} onClick={()=>void run(async()=>{
+                  await navigator.clipboard.writeText(item.url());
+                  setNotice('Посилання скопійовано.');
+                })}>Копіювати</button>
+              </div>
+            ))}
 
           </div>
           <div className="kg-list">
@@ -1044,7 +1055,12 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       <div hidden={mobile&&tab!==1&&!byCreation}>
       {byCreation?<section className="ko-panel">
         <h2>Замовлення за датою створення</h2>
-        <label>Дата створення
+        <style>{`
+          .kg-created-date{min-width:0;grid-template-columns:minmax(0,1fr);text-align:center}
+          .kg-created-date input[type=date]{max-width:100%;margin:0 auto;text-align:center;display:block}
+          .kg-created-date input::-webkit-date-and-time-value{display:block;width:100%;margin:0;text-align:center}
+        `}</style>
+        <label className="kg-created-date">Дата створення
           <input aria-label="Дата створення" type="date" max={today} value={day}
             style={{minWidth:0,width:'100%',minHeight:46,fontSize:16,boxSizing:'border-box'}}
             onChange={e=>{const value=e.currentTarget.value;if(!value||value<=today)chooseDay(value===today?'':value)}}/>
