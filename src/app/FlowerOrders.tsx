@@ -2,7 +2,7 @@
 
 import { flushSync } from 'react-dom';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
+import { stages, addressConfirmation, channels, customerTypes, deliveryAddressLimit, fields, payments, type Details, type Order } from './flower-order-fields';
 import { balance, displayDate, money, orderNumber, OrderSummary, SalesStats, total, type Daily } from './OrderDashboard';
 import Buyer from './app/Buyer';
 import Calendar from './OrderCalendar';
@@ -652,6 +652,12 @@ function QuickRemoval(){
  </section>
 }
 
+const placedDate = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'});
+const placedTime = new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function placedAt(order:Order & {submitted_at?:string}){
+  return Date.parse(order.submitted_at || order.created_at || '');
+}
+
 export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const mobile=Boolean(inventory);
   const [tab,chooseTab]=useState(0);
@@ -686,6 +692,13 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   const [paymentId, setPaymentId] = useState('');
   const paymentOrder = orders.find(order => order.id === paymentId);
   const today = useKyivDay();
+  const byCreation = mobile && tab===6;
+  const [chosenDay,chooseDay]=useState('');
+  const day=chosenDay||today;
+  const incoming=useMemo(()=>byCreation ? orders.filter(order=>{
+    const stamp=placedAt(order);
+    return order.stage!=='draft' && Number.isFinite(stamp) && placedDate.format(stamp)===day;
+  }).sort((a,b)=>placedAt(b)-placedAt(a)) : [],[byCreation,orders,day]);
   const snapshot = JSON.stringify(selected);
   const dirty = Boolean(selected && snapshot !== baseline);
   const lastDay=useRef(today);
@@ -732,7 +745,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     if(!mobile)return;
     function restore(){
       const section=location.hash;
-      chooseTab(section==='#orders'?1:section==='#stock'?3:section==='#shop'?4:section==='#remove'?5:0);
+      chooseTab(section==='#orders'?1:section==='#stock'?3:section==='#shop'?4:section==='#remove'?5:section==='#received'?6:0);
       setNotice('');setError('');
     }
     restore();window.addEventListener('popstate',restore);
@@ -740,7 +753,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
   },[mobile]);
   function changeSection(i:number){
     if(i===0&&history.state?.kvitkaFromHome){history.back();return}
-    const hash=i===1?'#orders':i===3?'#stock':i===4?'#shop':i===5?'#remove':'';
+    const hash=i===1?'#orders':i===3?'#stock':i===4?'#shop':i===5?'#remove':i===6?'#received':'';
     if(location.hash!==hash){
       const path=location.pathname+location.search+hash;
       if(i&&tab===0)history.pushState({kvitkaFromHome:true},'',path);
@@ -749,8 +762,9 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
     chooseTab(i);
   }
   function navigate(i:number){
+    if(i===6)chooseDay('');
     changeSection(i);setNotice('');setError('');window.scrollTo(0,0);
-    if(i===1&&!busy&&Date.now()-syncedAt.current>5000)void run(refresh);
+    if((i===1||i===6)&&!busy&&!dirty&&Date.now()-syncedAt.current>5000)void run(refresh);
   }
   function quickAddBouquet(){
     const capture=stockPanel.current?.querySelector<HTMLButtonElement>('[data-new-camera]');
@@ -970,6 +984,12 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
             <button type="button" onClick={()=>navigate(4)}>Вітрина покупця<span>›</span></button>
 
           </div>
+          <div className="kg-list">
+            <button type="button" onClick={()=>navigate(6)} style={{minHeight:60}}>
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>
+              <strong style={{flex:1,textAlign:'left'}}>Замовлення за сьогодні</strong><span aria-hidden="true">›</span>
+            </button>
+          </div>
           <button type="button" onClick={()=>navigate(5)} style={{display:'flex',alignItems:'center',textAlign:'left',gap:12,background:'#fce9e7',color:'#902e37',border:'1px solid #f0c9c6',borderRadius:17,padding:'16px',minHeight:62,fontSize:16,fontWeight:600}}><svg width="22" height="22" style={{flexShrink:0}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>Швидке видалення букетів з вітрини<span style={{marginLeft:'auto'}}>›</span></button>
           <button className="kg-exit" onClick={()=>void run(async()=>{await api({action:'logout'});window.location.replace('/app')})}>Вийти з кабінету</button>
         </nav>}
@@ -999,29 +1019,51 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
           await navigator.clipboard.writeText(link); setNotice('Посилання скопійовано.');
         })}>Скопіювати</button>
       </div>}
-      <div hidden={mobile&&tab!==1}>
-      <section className="ko-panel">
+      <div hidden={mobile&&tab!==1&&!byCreation}>
+      {byCreation?<section className="ko-panel">
+        <h2>Отримані замовлення</h2>
+        <label>Дата створення
+          <input aria-label="Дата створення" type="date" max={today} value={day}
+            style={{minWidth:0,width:'100%',minHeight:46,fontSize:16,boxSizing:'border-box'}}
+            onChange={e=>{const value=e.currentTarget.value;if(!value||value<=today)chooseDay(value===today?'':value)}}/>
+        </label>
+        <div className="ko-actions" style={{margin:'12px 0 0'}}>
+          <button type="button" disabled={day===today} style={{flex:1}} onClick={()=>chooseDay('')}>Сьогодні</button>
+          <button type="button" disabled={busy||dirty} style={{flex:1}} onClick={()=>void run(refresh)}>{busy?'Оновлюємо…':'Оновити'}</button>
+        </div>
+      </section>:<section className="ko-panel">
         <h2>Календар замовлень</h2>
         <Calendar key={today.slice(0,7)} selected={filter} select={setFilter} orders={booked} today={today} />
         {orders.some(order => !order.details.date) && <label className="ko-check">
           <input type="checkbox" checked={undated} onChange={event => setUndated(event.target.checked)} /> Показати замовлення без дати
         </label>}
-      </section>
+      </section>}
       <section className="ko-dated-orders" style={{margin:'1.5rem 0'}}>
+        {byCreation?<div aria-live="polite">
+          <h2>{day===today?'Сьогодні':displayDate(day)} · {incoming.length}</h2>
+          {!busy&&!incoming.length&&<p>Цього дня замовлень не надходило.</p>}
+        </div>:<>
         <h2>{filter.length === 1 ? 'Замовлення на ' + displayDate(filter[0]) : 'Замовлення за вибраними датами'} · {shown.length}</h2>
         {shown.length === 0 && <p>{filter.length ? 'Замовлень немає.' : 'Виберіть дати в календарі.'}</p>}
+        </>}
         <ul className="ko-order-cards" style={{gap:'1.1rem',gridTemplateColumns:'minmax(0,1fr)',listStyle:'none',padding:0}}>
-          {shown.map(order => {
+          {(byCreation?incoming:shown).map(order => {
             const d = order.details;
             const other = d.recipientType === 'other';
             const phone = other ? d.recipientPhone : d.phone;
             return <li key={order.id} style={{background:'#fff',border:'1px solid #c9cabe',borderRadius:16,padding:'clamp(14px,3vw,20px)',boxShadow:'0 3px 8px #263b2a0e',overflowWrap:'anywhere'}}>
             <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'4px 12px',marginBottom:10,paddingBottom:9,borderBottom:'1px solid #e6e7df',fontVariantNumeric:'tabular-nums'}}>
+              {byCreation&&<div style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:6}}>
+                <strong style={{fontSize:'1.14rem'}}>Отримано о {placedTime.format(placedAt(order))}</strong>
+                <span style={{fontSize:13,borderRadius:16,padding:'4px 10px',background:order.stage==='cancelled'?'#fce9e7':order.stage==='new'?'#fff0cf':'#edf1e7'}}>{stages[order.stage]}</span>
+              </div>}
+              {byCreation?<span style={{fontSize:14}}>{d.method==='delivery'?'Доставка':'Самовивіз'} · {d.date?displayDate(d.date):'Без дати'}{d.time?' · '+d.time:''}</span>:<>
               <strong style={{fontSize:'1.23rem'}}>{d.time || 'Без часу'}</strong>
               <span style={{fontSize:14,color:'#61695d'}}>{d.date ? displayDate(d.date) : 'Без дати'}</span>
+              </>}
               <strong style={{marginLeft:'auto'}}>№{orderNumber(order)}</strong>
             </div>
-            <p>{order.stage==='confirmed'&&'✓ Підтверджено · '}{order.details.name || 'Без імені'} · {order.details.method === 'delivery' ? 'Доставка' : 'Самовивіз'}
+            <p>{!byCreation&&order.stage==='confirmed'&&'✓ Підтверджено · '}{order.details.name || 'Без імені'}{!byCreation&&(order.details.method === 'delivery' ? ' · Доставка' : ' · Самовивіз')}
               {total(order.details) !== null && ' · ' + money.format(total(order.details)!)}</p>
             {d.method === 'delivery' && order.stage !== 'completed' && order.stage !== 'cancelled' && order.stage !== 'draft' && <div style={{marginBottom:10}}>
               <p>{d.addressToConfirm === 'yes' ? addressConfirmation : [d.address, d.addressExtra].filter(Boolean).join(', ') || 'Адресу не вказано'}</p>
