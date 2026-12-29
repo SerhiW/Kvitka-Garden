@@ -54,7 +54,7 @@ function Product({b,first,compact=false}:{b:Bouquet;first:boolean;compact?:boole
  {pics.length>1&&<div className="film">{pics.map((src,i)=><button key={src} aria-pressed={n===i} aria-label={'Фото '+(i+1)+' з '+pics.length} onClick={()=>choose(i)}><img loading="lazy" alt="" src={src}/></button>)}</div>}</div>
  <div className="choice"><span className="available">{compact&&!isDessert(b)?'Цей букет зараз у наявності':'У наявності'}</span>
  {b.description&&(compact&&b.description.length>70?<details style={{width:'100%',fontSize:14,overflowWrap:'anywhere'}}><summary style={{cursor:'pointer'}}>{isDessert(b)?'Коробка з десертами':'Опис букета'}</summary><p>{b.description}</p></details>:<p>{b.description}</p>)}
- <strong>{isDessert(b)?b.price.toLocaleString('uk-UA')+' грн':<a href={'/bukety-v-naiavnosti?buket=v-'+encodeURIComponent(b.id)}>{b.price.toLocaleString('uk-UA')} грн</a>}</strong>
+ <strong>{b.price.toLocaleString('uk-UA')} грн</strong>
  <Purchase b={b} label={label}/></div>
  <dialog ref={dialog} aria-label="Фото букета" onKeyDown={e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}}>
  <img {...swipe} src={pics[n]} alt={alt} loading="lazy"/><button className="close" aria-label="Закрити" onClick={()=>dialog.current?.close()}>×</button>
