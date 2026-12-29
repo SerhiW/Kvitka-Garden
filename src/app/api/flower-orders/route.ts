@@ -203,7 +203,7 @@ async function getOrders(request: Request) {
 
 const orderChat = '-1004367358950';
 
-async function notifyTelegram(order: Order) {
+async function notifyTelegram(order: Order & {submitted_at?:string}) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chat = orderChat;
   let outcome='sent';
@@ -218,7 +218,7 @@ async function notifyTelegram(order: Order) {
     const cost = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
     const sum = d.orderTotal && (!delivery || d.deliveryFee) ? cost(d.orderTotal) + cost(d.deliveryFee || '0') : null;
     const lines = [
-      order.created_at && 'Створено: ' + new Date(order.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' }),
+      order.created_at && 'Створено: ' + new Date(order.submitted_at||order.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' }),
       [stages[order.stage], channels[order.channel], customerTypes[order.customer_type]].join(' · '),
       '👤 Замовник: ' + [d.name, d.phone].filter(Boolean).join(' · '),
       [delivery ? '🚕 Доставка' : 'Самовивіз', d.date?.split('-').reverse().join('.'), d.time].filter(Boolean).join(' · '),
@@ -253,23 +253,34 @@ async function notifyTelegram(order: Order) {
       if (chunks[chunks.length - 1].length + line.length > 3950) chunks.push(header + ' · продовження');
       chunks[chunks.length - 1] += '\n' + line;
     }
-    for (const [index,text] of chunks.entries()) {
-      const body = new FormData();
-      const label = 'Відкрити замовлення в адмінпанелі';
-      const last = index === chunks.length - 1;
-      body.set('text', last ? text + '\n\n' + label : text);
-      if(last) body.set('entities', JSON.stringify([{
-        type:'text_link', offset:text.length+2, length:label.length,
-        url:'https://orders.kvitka.lviv.ua/admin?order='+order.id+'&do=details',
-      }]));
-      body.set('link_preview_options', JSON.stringify({ is_disabled: true }));
-      await send('sendMessage', body);
+    const jpeg=d.bouquetPhoto?.startsWith('data:image/jpeg;base64,') ?
+      new Blob([Uint8Array.from(Buffer.from(d.bouquetPhoto.split(',')[1],'base64'))],{type:'image/jpeg'}):null;
+    const label='Відкрити замовлення в адмінпанелі';
+    const combined=jpeg && chunks.length===1 && chunks[0].length+2+label.length<=1024;
+    for(const [index,text] of chunks.entries()){
+      const last=index===chunks.length-1;
+      const content=last?text+'\n\n'+label:text;
+      const entities=JSON.stringify([{type:'text_link',offset:text.length+2,length:label.length,
+        url:'https://orders.kvitka.lviv.ua/admin?order='+order.id+'&do=details'}]);
+      if(combined&&jpeg){
+        const photo=new FormData();
+        photo.set('photo',jpeg,'bouquet.jpg');
+        photo.set('caption',content);
+        photo.set('caption_entities',entities);
+        try{await send('sendPhoto',photo);continue}
+        catch{console.error('Telegram photo failed, falling back to text');outcome='sent'}
+      }
+      const body=new FormData();
+      body.set('text',content);
+      if(last)body.set('entities',entities);
+      body.set('link_preview_options',JSON.stringify({is_disabled:true}));
+      await send('sendMessage',body);
     }
-    if (d.bouquetPhoto?.startsWith('data:image/jpeg;base64,')) {
-      const photo = new FormData();
-      photo.set('caption', header);
-      photo.set('photo', new Blob([Uint8Array.from(Buffer.from(d.bouquetPhoto.split(',')[1], 'base64'))], { type: 'image/jpeg' }), 'bouquet.jpg');
-      await send('sendPhoto', photo);
+    if(jpeg&&!combined){
+      const photo=new FormData();
+      photo.set('photo',jpeg,'bouquet.jpg');
+      photo.set('caption',header);
+      await send('sendPhoto',photo);
     }
   } catch { if(outcome==='sent')outcome='error';console.error('Telegram delivery unavailable', order.order_number,outcome); }
   if(useFirestore)await notificationState(order.id,outcome).catch(()=>console.error('Telegram state unavailable',order.order_number));

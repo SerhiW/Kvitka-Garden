@@ -205,6 +205,7 @@ export async function firestoreCreate(input: NewOrder, onCreated?: (order: Order
       channel: 'unknown', customer_type: 'unknown', ...input,
     };
     const stock = await stockChanges(undefined,order);
+    photoLifetime(order);
     if(order.stage==='new')Object.assign(order,{notification:'pending'});
     const committed = await commit([
       ...stock,
@@ -252,6 +253,7 @@ export async function firestoreUpdate(
   }
   const after = patch && { ...before, ...patch, revision: revision + 1 };
   const stock = await stockChanges(before,after);
+  if(after)photoLifetime(after,before);
   if(before.stage==='draft'&&after?.stage==='new')Object.assign(after,{notification:'pending',submitted_at:new Date().toISOString()});
   const write = after ? { update: { name: doc.name, fields: encode(after) } } : { delete: doc.name };
   if (await commit([...stock, { ...write, currentDocument: updateTime(doc) }, ...metricWrites(before, after)])) return after ?? before;
@@ -288,6 +290,63 @@ function reportWrite(b: Stock, increments: Record<string, number> = {}): Write {
 function stockWrite(doc:Document, list:Stock[]):Write {
   return {update:{name:doc.name,fields:encode(Object.fromEntries(list.map(b=>['b'+b.id,b])))},currentDocument:updateTime(doc)};
 }
+type WithPhoto=Order & {photoUntil?:number;stockId?:string};
+const dayMs=86400000;
+
+async function thumbnail(url:string){
+  try{
+    const image=new URL(url);
+    if(image.origin!=='https://res.cloudinary.com'||!image.pathname.startsWith('/'+process.env.CLOUDINARY_CLOUD_NAME?.trim()+'/image/upload/'))return;
+    const res=await fetch(image,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(3000)});
+    if(!res.ok||!res.headers.get('content-type')?.startsWith('image/'))return;
+    const bytes=Buffer.from(await res.arrayBuffer());
+    const sharp=(await import('sharp')).default;
+    const small=await sharp(bytes,{limitInputPixels:16000000}).rotate()
+      .resize(360,420,{fit:'inside',withoutEnlargement:true}).jpeg({quality:68}).toBuffer();
+    if(small.length<=24000)return 'data:image/jpeg;base64,'+small.toString('base64');
+    const tiny=await sharp(small).resize(220,260,{fit:'inside'}).jpeg({quality:55}).toBuffer();
+    if(tiny.length<=24000)return 'data:image/jpeg;base64,'+tiny.toString('base64');
+  }catch{console.warn('Bouquet preview unavailable')}
+}
+
+function photoLifetime(after:WithPhoto,before?:WithPhoto){
+  const now=Date.now();
+  if(before?.photoUntil && before.photoUntil<=now){
+    delete after.details.bouquetPhoto;
+    delete after.photoUntil;
+    return;
+  }
+  if(!after.details.bouquetPhoto){delete after.photoUntil;return}
+  if(before?.stage===after.stage && before.photoUntil)return;
+  if(after.stage==='completed'||after.stage==='cancelled')after.photoUntil=now+7*dayMs;
+  else if(after.stockId)after.photoUntil=before?.photoUntil??(now+4*dayMs);
+  else delete after.photoUntil;
+}
+
+// Optimistic concurrency prevents cleanup overwriting a simultaneous edit.
+export async function clearOrderPhotos(now=Date.now()){
+  const response=await request(':runQuery',{structuredQuery:{from:[{collectionId:orders}],
+    where:{fieldFilter:{field:{fieldPath:'photoUntil'},op:'LESS_THAN_OR_EQUAL',value:value(now)}},limit:200}});
+  if(!response.ok)throw Error('Photo cleanup failed');
+  const docs=(await response.json() as {document?:Document}[]).flatMap(row=>row.document?[row.document]:[]);
+  const writes:Write[]=[];
+  for(const doc of docs){
+    const order:WithPhoto=asOrder(doc);
+    if(!order.photoUntil||order.photoUntil>now)continue;
+    delete order.details.bouquetPhoto;
+    delete order.photoUntil;
+    order.revision++;
+    writes.push({update:{name:doc.name,fields:encode(order)},currentDocument:updateTime(doc)});
+  }
+  let removed=0;
+  for(let i=0;i<writes.length;i+=50){
+    const batch=writes.slice(i,i+50);
+    if(await commit(batch))removed+=batch.length;
+    else for(const w of batch)if(await commit([w]))removed++;
+  }
+  return removed;
+}
+
 export class StockConflict extends Error {}
 async function stockChanges(before?: Order, after?: Order):Promise<Write[]> {
   const active=(o?:Order)=>!!o && ['new','confirmed'].includes(o.stage);
@@ -308,7 +367,10 @@ async function stockChanges(before?: Order, after?: Order):Promise<Write[]> {
   if(acquiring&&after){
     if(!doc||candidates.length!==1||b.status!=='В наявності')throw new StockConflict('Цей букет уже недоступний. Оберіть інший букет на вітрині.');
     if(match&&Number(match[2])!==b.price)throw new StockConflict('Ціна змінилася. Відкрийте букет на вітрині ще раз.');
-    Object.assign(after,{stockId:b.id});
+    Object.assign(after,{stockId:b.id,photoUntil:now+4*dayMs});
+    const preview=await thumbnail(b.photo);
+    if(preview)after.details.bouquetPhoto=preview;
+    else console.warn('No stock preview for order',after.order_number);
     after.details.orderTotal=String(b.price);
     b.exposedMs=(b.exposedMs??0)+Math.max(0,now-(b.visibleSince??b.publishedAt??b.created));
     delete b.visibleSince;
