@@ -29,8 +29,8 @@ export function OrderSummary({ order }: { order: Order }) {
     {[
       ['Номер', '№' + orderNumber(order)],
       ['Код у Telegram', order.id.slice(0, 8)],
-      ['Створено', order.created_at && new Date(order.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' })],
-      ['Дата та час', [details.date && displayDate(details.date), details.time].filter(Boolean).join(' · ')],
+      ['Створено', order.created_at && new Date((order as Order & {submitted_at?:string}).submitted_at||order.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' })],
+      ['Отримання букета', [details.date && displayDate(details.date), details.time].filter(Boolean).join(' · ')],
       ['Замовник', details.name],
       ['Телефон замовника', details.phone && <a href={'tel:' + details.phone}>{details.phone}</a>],
       ['Спосіб отримання', details.method === 'delivery' ? 'Доставка' : details.method === 'pickup' ? 'Самовивіз' : ''],

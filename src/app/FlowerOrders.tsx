@@ -494,6 +494,25 @@ function AdminFields({ details, change, phoneRequired }: {
   </>;
 }
 
+function BouquetPreview({photo,size}:{photo?:string;size:65|120}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  if(!photo?.startsWith('data:image/jpeg;base64,'))return null;
+  return <>
+    <button type="button" aria-label="Збільшити фото букета" aria-haspopup="dialog"
+      style={{padding:0,width:size,height:size,minHeight:0,borderRadius:12,overflow:'hidden',flexShrink:0,background:'#f5f3ea'}}
+      onClick={()=>dialog.current?.showModal()}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img loading="lazy" src={photo} width={size} height={size} style={{width:'100%',height:'100%',objectFit:'cover'}} alt="Фото букета"/>
+    </button>
+    <dialog ref={dialog} aria-label="Фото букета" style={{margin:'auto',border:0,borderRadius:18,padding:10,maxWidth:'94vw',background:'#fffefa'}}
+      onClick={e=>{e.stopPropagation();dialog.current?.close()}} onCancel={e=>e.stopPropagation()}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img loading="lazy" src={photo} alt="Букет" style={{width:'min(84vw,460px)',height:'auto',maxHeight:'72dvh',objectFit:'contain',borderRadius:12}}/>
+      <button type="button" style={{width:'100%',marginTop:8}}>Закрити фото</button>
+    </dialog>
+  </>;
+}
+
 function OrderDetailRows({ order, change, classify, editing }: {
   order: Order; change: ChangeDetail; classify: (change: Partial<Order>) => void; editing: boolean;
 }) {
@@ -521,6 +540,8 @@ function OrderDetailRows({ order, change, classify, editing }: {
     'addressToConfirm', 'address', 'addressExtra', 'mapPin', 'date', 'time', 'cardChoice', 'card', 'comment',
   ];
   return <dl className="ko-summary ko-detail-rows">
+    {details.bouquetPhoto&&row('photo','Фото букета',<BouquetPreview photo={details.bouquetPhoto} size={120}/>)}
+    {Number.isFinite(placedAt(order))&&row('created','Замовлення створено',new Date(placedAt(order)).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}
     {fields.filter(([key]) => (customerKeys.includes(key) ||
       (['budgetMin', 'budgetMax', 'wishes'].includes(key) &&
         Boolean(details.budgetMin || details.budgetMax || details.wishes))) &&
@@ -534,7 +555,8 @@ function OrderDetailRows({ order, change, classify, editing }: {
       let shown: ReactNode = options?.[value] ?? value;
       if (key === 'mapPin' && value.startsWith('https://')) shown = <a href={value} target="_blank" rel="noreferrer">Відкрити карту</a>;
       if ((key === 'phone' || key === 'recipientPhone') && value) shown = <a href={'tel:' + value}>{value}</a>;
-      return row(key, label, shown,
+      if(key==='date'&&value)shown=displayDate(value);
+      return row(key, key==='date'?'Отримання букета':label, shown,
           <label><span className="ko-visually-hidden">{label}</span>
             {options ? <select value={value} onChange={event => change(key, event.target.value)}>
               <option value="">—</option>
@@ -1021,7 +1043,7 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
       </div>}
       <div hidden={mobile&&tab!==1&&!byCreation}>
       {byCreation?<section className="ko-panel">
-        <h2>Отримані замовлення</h2>
+        <h2>Замовлення за датою створення</h2>
         <label>Дата створення
           <input aria-label="Дата створення" type="date" max={today} value={day}
             style={{minWidth:0,width:'100%',minHeight:46,fontSize:16,boxSizing:'border-box'}}
@@ -1053,8 +1075,9 @@ export function StaffOrders({inventory}:{inventory?:ReactNode}) {
             const phone = other ? d.recipientPhone : d.phone;
             return <li key={order.id} style={{background:'#fff',border:'1px solid #c9cabe',borderRadius:16,padding:'clamp(14px,3vw,20px)',boxShadow:'0 3px 8px #263b2a0e',overflowWrap:'anywhere'}}>
             <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'4px 12px',marginBottom:10,paddingBottom:9,borderBottom:'1px solid #e6e7df',fontVariantNumeric:'tabular-nums'}}>
-              {byCreation&&<div style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:6}}>
-                <strong style={{fontSize:'1.14rem'}}>Отримано о {placedTime.format(placedAt(order))}</strong>
+              <BouquetPreview photo={d.bouquetPhoto} size={65}/>
+              {byCreation&&<div style={{flex:'1 1 145px',width:'100%',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:6}}>
+                <strong style={{fontSize:'1.14rem'}}>Створено о {placedTime.format(placedAt(order))}</strong>
                 <span style={{fontSize:13,borderRadius:16,padding:'4px 10px',background:order.stage==='cancelled'?'#fce9e7':order.stage==='new'?'#fff0cf':'#edf1e7'}}>{stages[order.stage]}</span>
               </div>}
               {byCreation?<span style={{fontSize:14}}>{d.method==='delivery'?'Доставка':'Самовивіз'} · {d.date?displayDate(d.date):'Без дати'}{d.time?' · '+d.time:''}</span>:<>
