@@ -1,4 +1,4 @@
-import {recordViews,expireStock,withFirestoreIdentity as runStock} from '../flower-orders/firestore';
+import {recordViews,clearOrderPhotos,expireStock,withFirestoreIdentity as runStock} from '../flower-orders/firestore';
 import {createHash,randomUUID} from 'node:crypto';
 import {isAdmin} from './auth';
 import {queuedRemovals,queueRemoval,finishRemoval,shelfDocument,withFirestoreIdentity} from './storage';
@@ -45,6 +45,7 @@ export async function GET(req:Request){
     }
     if(cleanup){
       const until=Date.now()+34000;
+      const photosRemoved=await runStock(req,()=>clearOrderPhotos()).catch(()=>-1);
       const batch=await shelfDocument();
       const expired=batch.items.filter(x=>x.status==='Продано'&&Date.now()-x.changed>=604800000);
       for(const b of expired)b.status='deleting';
@@ -52,7 +53,7 @@ export async function GET(req:Request){
       const pending=await shelfDocument();
       const live=new Set(pending.items.filter(b=>b.status!=='deleting').flatMap(b=>Object.keys(images(b))));
       const cleared=new Set<string>();
-      let failed=0;
+      let failed=photosRemoved<0?1:0;
       for(const job of await queuedRemovals()){
         if(Date.now()>until)break;
         if(job.keys.some(k=>live.has(k))||!await drain(job).catch(()=>false))failed++;
@@ -65,7 +66,7 @@ export async function GET(req:Request){
       }
       if(cleared.size&&!await pending.save(pending.items.filter(x=>!cleared.has(x.id))))return fail(409);
       if(failed)console.error('Cloudinary cleanup pending',failed);
-      return Response.json({removed:cleared.size,failed},{status:failed?502:200});
+      return Response.json({removed:cleared.size,photosRemoved,failed},{status:failed?502:200});
     }
     const visible=items.filter(b=>admin?b.status!=='deleting':b.status===states[0]).sort((a,b)=>b.created-a.created);
     return Response.json(admin?visible:visible.map((b:Item)=>({id:b.id,price:b.price,description:b.description,photo:b.photo,gallery:b.gallery,status:b.status})),
