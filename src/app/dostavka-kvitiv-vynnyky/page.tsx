@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import HomePage from '../HomePage';
 
-const title = 'Доставка квітів у Винники | Букети Kvitka Garden';
-const description = 'Готові букети й троянди з доставкою у Винники. Замовлення в Instagram або за телефоном, самовивіз у Kvitka coffee & flowers на Тракті Глинянському, 1Е.';
+const title = 'Доставка квітів у Винники від виробника | Kvitka Garden';
+const description = 'Букети й троянди з доставкою у Винники за 200 грн. Від 1 000 грн доставка безкоштовна. Оберіть букет онлайн або заберіть на Тракті Глинянському, 1Е.';
 const url = 'https://www.kvitka.lviv.ua/dostavka-kvitiv-vynnyky';
 const instagram = 'https://www.instagram.com/kvitka.garden/';
 const phone = 'tel:+380989238294';
-const orderButton = 'inline-flex rounded-full bg-[#556B2F] px-5 py-3 font-semibold text-white hover:bg-[#435525] focus-visible:outline-2 focus-visible:outline-offset-4';
 
 export const metadata: Metadata = {
   title: { absolute: title },
@@ -16,39 +15,121 @@ export const metadata: Metadata = {
   openGraph: { title, description, url, type: 'website', locale: 'uk_UA' },
 };
 
+const faq = [
+  {
+    question: 'Скільки коштує доставка квітів у Винники?',
+    answer: 'За замовлення до 1 000 грн доставка коштує 200 грн. Від 1 000 грн доставляємо безкоштовно.',
+  },
+  {
+    question: 'Чи можна отримати букет сьогодні або за годину?',
+    answer: 'Напишіть нам адресу й бажаний час. Перевіримо наявність квітів і чи встигне кур’єр. Доставку на точну годину узгоджуємо заздалегідь.',
+  },
+  {
+    question: 'Чи можна побачити букет перед доставкою?',
+    answer: 'На вітрині є фото готових букетів. Якщо замовляєте композицію за зразком, попросіть флориста надіслати фото готового букета в чат перед відправкою.',
+  },
+  {
+    question: 'Як оплатити букет із-за кордону або з іншого міста?',
+    answer: 'Уточніть у чаті вартість букета й доставки та отримайте реквізити для оплати. Якщо букет отримує інша людина, потрібна повна передоплата. Якщо отримуєте самі, достатньо передоплати 200 грн. Підтвердження оплати надішліть у чат.',
+  },
+  {
+    question: 'Де забрати букет самостійно?',
+    answer: 'Завітайте до Kvitka coffee & flowers у Львові на вул. Тракт Глинянський, 1Е. Узгодьте з нами час самовивозу, щоб букет був готовий до вашого приїзду.',
+  },
+];
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Florist',
+      '@id': 'https://www.kvitka.lviv.ua',
+      name: 'Kvitka Garden',
+      url: 'https://www.kvitka.lviv.ua/',
+      image: 'https://www.kvitka.lviv.ua/logo.png',
+      telephone: '+380989238294',
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: 'вул. Тракт Глинянський, 1Е',
+        addressLocality: 'Львів',
+        addressCountry: 'UA',
+      },
+      areaServed: ['Винники', 'Лисиничі', 'Підбірці', 'Тракт Глинянський', 'Львів'],
+      sameAs: [instagram, 'https://t.me/Serhii_Babii'],
+    },
+    {
+      '@type': 'FAQPage',
+      '@id': url + '#faq',
+      url,
+      name: title,
+      mainEntity: faq.map(({ question, answer }) => ({
+        '@type': 'Question',
+        name: question,
+        acceptedAnswer: { '@type': 'Answer', text: answer },
+      })),
+    },
+  ],
+};
+
 export default function VynnykyDeliveryPage() {
   return (
     <div className="min-h-screen bg-[#FAF8F3] text-[#1A1A1A]">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\u003c') }} />
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
         <Link href="/" className="font-serif text-xl font-bold">Kvitka Garden</Link>
         <nav aria-label="Навігація" className="flex flex-wrap gap-4 font-medium">
+          <a href="#catalog" className="hover:underline">Букети</a>
           <a href="#delivery" className="hover:underline">Доставка</a>
           <a href="#order" className="hover:underline">Контакти</a>
         </nav>
       </header>
       <main className="mx-auto max-w-6xl px-4 pb-12">
-        <section className="grid overflow-hidden rounded-3xl bg-[#F0ECE1] md:grid-cols-2">
-          <div className="self-center p-7 md:p-12">
-            <p className="mb-3 text-sm font-semibold uppercase tracking-widest">Букети від Kvitka Garden</p>
-            <h1 className="font-serif text-5xl leading-none tracking-tight md:text-6xl">Доставка квітів у Винники</h1>
-            <p className="my-5 max-w-lg text-lg">Напишіть нам в Instagram, щоб уточнити, які квіти зараз у наявності, та домовитися про доставку букета.</p>
-            <div className="flex flex-wrap items-center gap-4">
-              <a href={instagram} className={orderButton}>Замовити в Instagram</a>
-            </div>
-          </div>
-          <div className="relative min-h-72 md:min-h-96">
-            <Image src="/PXL_20261109_110041649.PORTRAIT_Original.jpeg" alt="Букет кремових і рожевих троянд Kvitka Garden" fill sizes="(max-width: 767px) 100vw, 560px" className="object-cover object-[center_45%]" />
+        <section className="rounded-3xl bg-[#F0ECE1] p-6 text-center md:p-10">
+          <h1 className="font-serif text-4xl tracking-tight text-[#683719] md:text-6xl">Доставка свіжих квітів та букетів у Винники від виробника</h1>
+          <p className="mt-4 text-lg md:text-xl">
+            До 1 000 грн доставка коштує <strong>200 грн</strong>. Від <strong>1 000 грн</strong> доставляємо <strong className="text-[#405424]">безкоштовно</strong>.
+          </p>
+          <p className="mx-auto mt-3 max-w-2xl leading-relaxed">
+            Виберіть готовий букет або замовте схожий за фото. У сезон збираємо букети з троянд, які вирощуємо у власних теплицях у Підбірцях.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-4 font-semibold">
+            <a href="#catalog" className="rounded-full bg-[#556B2F] px-5 py-3 text-white hover:bg-[#435525]">Обрати букет</a>
+            <a href={instagram} className="underline underline-offset-4">Instagram</a>
+            <a href={phone} className="underline underline-offset-4">+380 98 923 82 94</a>
           </div>
         </section>
-        <section className="py-12 md:py-16">
-          <h2 className="mb-6 font-serif text-4xl tracking-tight">Готові букети й троянди з доставкою у Винники</h2>
-          <p className="max-w-3xl text-lg leading-relaxed">Можна замовити готовий букет, монобукет із троянд або композицію за вашими побажаннями. У сезон використовуємо троянди з власних теплиць у Підбірцях. Асортимент квітів змінюється, тож перед кожним замовленням уточнюйте актуальну наявність у <a href={instagram} className="font-semibold text-[#6E3613] underline underline-offset-4">Instagram @kvitka.garden</a>.</p>
+        <HomePage catalogOnly />
+        <section className="py-8">
+          <h2 className="mb-3 font-serif text-3xl">Коли привеземо букет?</h2>
+          <p className="max-w-3xl leading-relaxed">Вкажіть адресу, бажану дату й час. У чаті підтвердимо наявність квітів і час доставки. Якщо букет потрібен на точну годину, домовтеся з нами заздалегідь.</p>
         </section>
         <section id="delivery" className="grid gap-8 border-y border-[#F0ECE1] py-10 md:grid-cols-2">
           <div>
             <h2 className="mb-3 font-serif text-3xl">Умови доставки</h2>
-            <p>Доставляємо квіти за адресою у Винниках. Також привозимо букети в Лисиничі, Підбірці, на Тракт Глинянський та до Львова.</p>
-            <p className="mt-3">Напишіть адресу, бажану дату й час. Підтвердимо, коли зможемо привезти букет і скільки коштуватиме доставка.</p>
+            <table className="w-full text-left text-sm sm:text-base">
+              <thead>
+                <tr className="border-b border-[#d9d4ca]">
+                  <th scope="col" className="py-3 pr-2">Куди</th>
+                  <th scope="col" className="px-1">Менше 1 000 грн</th>
+                  <th scope="col" className="pl-1">Від 1 000 грн</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d9d4ca]">
+                <tr>
+                  <th scope="row" className="py-3 pr-2 font-medium">Винники, Лисиничі, Підбірці, Тракт Глинянський</th>
+                  <td className="px-1">200 грн</td>
+                  <td className="pl-1 font-semibold text-[#405424]">Безкоштовно</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="py-3 pr-2 font-medium">Інші райони Львова</th>
+                  <td colSpan={2} className="px-1">За тарифом таксі</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="py-3 pr-2 font-medium">Інші населені пункти</th>
+                  <td colSpan={2} className="px-1">Уточнюємо в чаті</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
           <div>
             <h2 className="mb-3 font-serif text-3xl">Самовивіз із кав’ярні-квіткарні</h2>
@@ -56,11 +137,22 @@ export default function VynnykyDeliveryPage() {
             <a href="https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA" className="mt-3 inline-block underline underline-offset-4">Прокласти маршрут</a>
           </div>
         </section>
+        <section id="faq" className="mt-10">
+          <h2 className="mb-4 font-serif text-3xl">Часті запитання</h2>
+          {faq.map(({ question, answer }) => (
+            <details key={question} className="border-b border-[#d9d4ca] py-4">
+              <summary className="cursor-pointer font-semibold">{question}</summary>
+              <p className="mt-3 max-w-3xl leading-relaxed">{answer}</p>
+            </details>
+          ))}
+        </section>
         <section id="order" className="mt-10 rounded-3xl bg-[#556B2F] p-7 text-white md:p-12">
           <h2 className="mb-3 font-serif text-4xl">Замовити букет у Винники</h2>
-          <p className="mb-5">Розкажіть нам в Instagram, які квіти й відтінки вам подобаються та на яку суму ви орієнтуєтеся. Підберемо букет під ваш бюджет і вподобання та узгодимо доставку.</p>
+          <p className="mb-5">Напишіть нам, які квіти й відтінки вам подобаються та на яку суму ви орієнтуєтеся. Підберемо букет під ваш бюджет і вподобання та узгодимо доставку.</p>
           <div className="flex flex-wrap items-center gap-4">
             <a href={instagram} className="rounded-full bg-white px-5 py-3 font-semibold text-[#556B2F] hover:bg-[#F0ECE1]">Написати в Instagram</a>
+            <a href="https://t.me/Serhii_Babii" className="font-semibold underline underline-offset-4">Telegram</a>
+            <a href="viber://chat?number=%2B380989238294" className="font-semibold underline underline-offset-4">Viber</a>
             <a href={phone} className="font-semibold underline underline-offset-4">+380 98 923 82 94</a>
           </div>
         </section>
