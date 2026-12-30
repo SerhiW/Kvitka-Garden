@@ -16,7 +16,7 @@ interface Product {
 const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQcGPGOtmlRgyVajZgGY_SWey4H-HCs_qQ47g54R58IoqubAwgdAryVO0d-ztov_ZlgePbk7ZNejleq/pub?output=csv";
 const REAL_MAPS_LINK = "https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA";
 
-export default function HomePage() {
+export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolean }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogError,setCatalogError]=useState(false);
   const [loading, setLoading] = useState(true);
@@ -200,7 +200,8 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDFDFD] text-[#1A1A1A] font-sans antialiased">
+    <div className={catalogOnly ? "font-sans antialiased" : "min-h-screen bg-[#FDFDFD] text-[#1A1A1A] font-sans antialiased"}>
+      {!catalogOnly && <>
       
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#F0ECE1]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
@@ -304,6 +305,8 @@ export default function HomePage() {
         </div>
       </section>
 
+      </>}
+
       <div id="catalog" className="scroll-mt-24 bg-[#FAF8F5] px-4 sm:px-6 py-9 sm:py-14">
         <div className="max-w-6xl mx-auto space-y-10 sm:space-y-14">
           <style>{`#catalog .kg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}
@@ -363,6 +366,7 @@ export default function HomePage() {
         </div>
       </div>
 
+      {!catalogOnly && <>
       <section id="why-us" className="py-16 sm:py-24 px-4 sm:px-6 bg-white overflow-hidden">
         <div className="max-w-3xl mx-auto text-center space-y-12">
           <h2 className="text-3xl sm:text-5xl font-['Bodoni_Moda'] font-bold text-[#6E3613]">
@@ -532,6 +536,7 @@ export default function HomePage() {
           </a>
         </div>
       </footer>
+      </>}
 
      
       {isModalOpen && (
