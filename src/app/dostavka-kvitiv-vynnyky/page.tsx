@@ -101,7 +101,7 @@ export default function VynnykyDeliveryPage() {
         <HomePage catalogOnly />
         <section className="py-8">
           <h2 className="mb-3 font-serif text-3xl">Коли привеземо букет?</h2>
-          <p className="max-w-3xl leading-relaxed">Вкажіть адресу, бажану дату й час. У чаті підтвердимо наявність квітів і час доставки. Якщо букет потрібен на точну годину, домовтеся з нами заздалегідь.</p>
+          <p className="max-w-3xl leading-relaxed">Оберіть готовий букет і натисніть «Придбати». Вкажіть адресу, бажану дату й час доставки. У чаті підтвердимо, коли привеземо букет. Доставку на точну годину узгоджуємо заздалегідь.</p>
         </section>
         <section id="delivery" className="grid gap-6 py-6 lg:grid-cols-2">
           <div className="min-w-0 rounded-2xl border border-[#ded8cc] bg-white p-4 sm:p-7">
