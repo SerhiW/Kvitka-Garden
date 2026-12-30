@@ -86,11 +86,11 @@ export default function VynnykyDeliveryPage() {
       <main className="mx-auto max-w-6xl px-4 pb-12">
         <section className="rounded-3xl bg-[#F0ECE1] p-6 text-center md:p-10">
           <h1 className="font-serif text-4xl tracking-tight text-[#683719] md:text-6xl">Доставка свіжих квітів та букетів у Винники від виробника</h1>
-          <p className="mt-4 text-lg md:text-xl">
-            До 1 000 грн доставка коштує <strong>200 грн</strong>. Від <strong>1 000 грн</strong> доставляємо <strong className="text-[#405424]">безкоштовно</strong>.
-          </p>
-          <p className="mx-auto mt-3 max-w-2xl leading-relaxed">
+          <p className="mx-auto mt-4 max-w-2xl leading-relaxed">
             Виберіть готовий букет або замовте схожий за фото. У сезон збираємо букети з троянд, які вирощуємо у власних теплицях у Підбірцях.
+          </p>
+          <p className="mx-auto mt-3 max-w-2xl text-sm text-[#645f55]">
+            До 1 000 грн доставка коштує 200 грн. Від 1 000 грн доставляємо безкоштовно.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-4 font-semibold">
             <a href="#catalog" className="rounded-full bg-[#556B2F] px-5 py-3 text-white hover:bg-[#435525]">Обрати букет</a>
@@ -103,9 +103,9 @@ export default function VynnykyDeliveryPage() {
           <h2 className="mb-3 font-serif text-3xl">Коли привеземо букет?</h2>
           <p className="max-w-3xl leading-relaxed">Вкажіть адресу, бажану дату й час. У чаті підтвердимо наявність квітів і час доставки. Якщо букет потрібен на точну годину, домовтеся з нами заздалегідь.</p>
         </section>
-        <section id="delivery" className="grid gap-8 border-y border-[#F0ECE1] py-10 md:grid-cols-2">
-          <div>
-            <h2 className="mb-3 font-serif text-3xl">Умови доставки</h2>
+        <section id="delivery" className="grid gap-6 py-6 lg:grid-cols-2">
+          <div className="min-w-0 rounded-2xl border border-[#ded8cc] bg-white p-4 sm:p-7">
+            <h2 className="mb-5 font-serif text-2xl leading-tight sm:text-3xl">Умови доставки</h2>
             <table className="w-full text-left text-sm sm:text-base">
               <thead>
                 <tr className="border-b border-[#d9d4ca]">
@@ -131,8 +131,8 @@ export default function VynnykyDeliveryPage() {
               </tbody>
             </table>
           </div>
-          <div>
-            <h2 className="mb-3 font-serif text-3xl">Самовивіз із кав’ярні-квіткарні</h2>
+          <div className="min-w-0 rounded-2xl border border-[#ded8cc] bg-white p-4 sm:p-7">
+            <h2 className="mb-5 font-serif text-2xl leading-tight sm:text-3xl">Самовивіз із кав’ярні-квіткарні</h2>
             <p>Заберіть букет у <strong>Kvitka coffee &amp; flowers</strong> за адресою <strong>Львів, вул. Тракт Глинянський, 1Е</strong>.</p>
             <a href="https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA" className="mt-3 inline-block underline underline-offset-4">Прокласти маршрут</a>
           </div>
