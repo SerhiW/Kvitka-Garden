@@ -10,8 +10,9 @@ export async function generateMetadata({searchParams}:Props){
  if(!buket)return {title:'Букети в наявності у Львові | Kvitka.garden',alternates:{canonical:origin+'/bukety-v-naiavnosti'}};
  const f=await lookup(buket);
  if(!f)return {title:'Букет недоступний | Kvitka.garden',robots:{index:false}};
- const title=f.name+' | Kvitka.garden · Львів і Винники';
- const description=f.description+(f.item?' Самовивіз або доставка у Львові та Винниках.':' Зберемо схожий на замовлення. Ціну узгодимо перед оплатою.');
+ const name=f.item&&f.name==='Авторський букет від Kvitka.garden'?'Купити авторський букет за '+f.price.toLocaleString('uk-UA')+' грн':f.name;
+ const title=name+' | Kvitka.garden · Львів і Винники';
+ const description=f.description+(f.item?'':' Зберемо схожий на замовлення. Ціну узгодимо перед оплатою.');
  return {title,description,alternates:{canonical:link(f.id)},openGraph:{title,url:link(f.id),description:f.description,images:[f.image]}};
 }
 export default async function Page({searchParams}:Props){
