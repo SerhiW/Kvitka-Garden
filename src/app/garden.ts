@@ -19,8 +19,8 @@ export const stock=cache(async(fresh=false):Promise<Flower[]>=>{
  return rows.filter(b=>valid(b.id)&&(!b.status||b.status==='В наявності')&&b.price>0&&Number.isFinite(b.price)&&/^https:\/\//.test(b.photo)&&!/^коробка з десертами/i.test(b.description?.trim()||'')).map(item=>{
  const copy=flowerCopy(item.photo);
  const text=item.description?.trim()||'';
- return {id:'v-'+item.id,name:copy?.title||(text.split(/[.\n]/)[0]?.slice(0,85)||'Готовий букет зі свіжих квітів'),
- description:text||copy?.description||'Букет зі свіжих квітів на фото. Самовивіз із квіткарні на Тракті Глинянському або доставка у Винники та Львів.',
+ return {id:'v-'+item.id,name:copy?.title||(text.split(/[.\n]/)[0]?.slice(0,85)||'Авторський букет від Kvitka.garden'),
+ description:text||copy?.description||'Букет на фото вже готовий і доступний для замовлення. Доставимо у Винники, Лисиничі, Підбірці та Львів. Самовивіз із кав’ярні-квіткарні за адресою Тракт Глинянський, 1Е.',
  image:item.photo,price:item.price,item};
  });
 });
