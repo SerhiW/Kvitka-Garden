@@ -40,7 +40,7 @@ export default async function Page({searchParams}:Props){
     <p className="mt-1 text-sm">Зберемо схожий букет із сезонних квітів. Склад і точну вартість погодимо з вами до оплати.</p></div>}
  {b?<Purchase b={b} label={'Вітрина №'+b.id.slice(0,8).toUpperCase()+' • '+b.price+' грн '+b.description}/>:<a className="block rounded-xl bg-[#556b2f] p-4 text-center text-white" href={'/?sample='+encodeURIComponent(f.id.slice(2))+'#catalog'}>Замовити схожий</a>}
  <div className="border-t border-[#dedfd3] pt-4 text-sm space-y-2">
-  <p><b>Самовивіз</b> · Львів, Тракт Глинянський, 1Е</p>
+  <p><b>Самовивіз</b> · с. Лисиничі, Тракт Глинянський, 1Е</p>
   <p><b>Доставка</b> · Винники, Лисиничі, Підбірці та Тракт Глинянський — безкоштовно від 1 000 грн, до 1 000 грн — 200 грн. По Львову — за тарифом таксі.</p>
  </div>
  </section></div>
