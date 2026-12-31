@@ -119,6 +119,11 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
     return true;
   };
   const samplePrice=(item:Product)=>parsePrice(item.price)>=500?item.price.trim():'Ціну уточнюйте';
+  const [showSamplesOnSlowStock,allowSamples]=useState(false);
+  useEffect(()=>{
+    const timer=setTimeout(()=>allowSamples(true),2500);
+    return ()=>clearTimeout(timer);
+  },[]);
   const filteredProducts = onlyReady ? [] : products.filter(item=>activeRange==='ALL'||(parsePrice(item.price)>=500&&fits(parsePrice(item.price))));
 
   const currentProductObj = products.find(
@@ -209,7 +214,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 sm:gap-4 group">
             <img 
-              src="/logo.png" 
+              src="/logo.png" width={1206} height={1280} 
               alt="Kvitka.garden Logo" 
               className="h-10 sm:h-16 w-auto object-contain"
               onError={(e) => {
@@ -335,7 +340,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
                 <label className="min-h-11 flex items-center gap-2 cursor-pointer border border-[#40542444] rounded-full px-3 bg-white has-checked:bg-[#e7ecdc]">
                   <input type="checkbox" className="accent-[#405424] size-4" checked={onlyReady} onChange={e=>setOnlyReady(e.target.checked)}/>
                   Є в наявності
-                  {!failed&&count!==undefined&&<span className="bg-[#e7ecdc] rounded-full px-2">{count}</span>}
+                  <span className="bg-[#e7ecdc] rounded-full px-2 min-w-7 text-center" style={{visibility:failed||count===undefined?'hidden':'visible'}}>{count}</span>
                 </label>
                 <select aria-label="Ціна" className="bg-white border border-[#40542444] px-2 min-h-11 rounded-full cursor-pointer" value={activeRange} onChange={e=>setActiveRange(e.target.value)}>
                   {priceRanges.map(btn=><option key={btn.id} value={btn.id}>{btn.label}</option>)}
@@ -345,7 +350,9 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
               {!onlyReady&&catalogError&&<p role="status">Зразки тимчасово недоступні. <button className="underline" onClick={()=>location.reload()}>Оновити</button></p>}
               <div className="kg-grid">
                 {cards}
-                {filteredProducts.map(item=>(
+                {(count===undefined&&!showSamplesOnSlowStock) || (loading&&!onlyReady&&!count)
+                  ? Array.from({length:4},(_,i)=><div key={i} aria-hidden="true" className="aspect-[4/5] rounded-2xl bg-[#e8eddf] mb-28"/>)
+                  : filteredProducts.map(item=>(
                   <article key={'sample-'+item.id}>
                     <a className="cover block" href={'/bukety-v-naiavnosti?buket=s-'+encodeURIComponent(item.id)}>
                       {item.image?<img loading="lazy" decoding="async" src={item.image} alt={item.name} className="size-full object-cover"/>:'Без фото'}
@@ -358,12 +365,12 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
                   </article>
                 ))}
               </div>
-              {(count===undefined||(!onlyReady&&loading))&&<p role="status" className="text-center py-6">Завантаження букетів…</p>}
+              {(count===undefined||(!onlyReady&&loading))&&<p role="status" className="sr-only">Завантаження букетів…</p>}
               {!count&&!filteredProducts.length&&(onlyReady||!loading)&&count!==undefined&&<div role="status" className="text-center py-8">
                 {!failed&&(onlyReady?'Готових букетів за цими умовами немає.':'Букетів за цими умовами немає.')}
                 <button className="block mx-auto underline mt-3" onClick={()=>{setActiveRange('ALL');setOnlyReady(false)}}>Показати всі ціни</button>
               </div>}
-              {!!filteredProducts.length&&<p className="max-w-2xl mx-auto text-sm text-gray-500 mt-6 text-center">Букети на замовлення збираємо за зразком. Склад і ціна залежать від сезону та наявності квітів.</p>}
+              {(count!==undefined||showSamplesOnSlowStock)&&!!filteredProducts.length&&<p className="max-w-2xl mx-auto text-sm text-gray-500 mt-6 text-center">Букети на замовлення збираємо за зразком. Склад і ціна залежать від сезону та наявності квітів.</p>}
             </section>
           )}/>
         </div>
@@ -447,7 +454,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
               className="p-4 sm:p-6 bg-[#FAF8F5] rounded-2xl border border-[#F0ECE1] hover:border-[#556B2F] transition-all flex flex-col items-center gap-2 shadow-sm group"
             >
               <img src="/phone.png" alt="Телефон" className="w-7 h-7 object-contain" />
-              <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Телефон</span>
+              <span className="text-[10px] text-gray-600 font-medium uppercase tracking-wider">Телефон</span>
               <span className="font-bold text-xs sm:text-sm text-[#6E3613] group-hover:text-[#556B2F] transition-colors">+380 98 923 82 94</span>
             </a>
 
@@ -458,7 +465,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
               className="p-4 sm:p-6 bg-[#FAF8F5] rounded-2xl border border-[#F0ECE1] hover:border-[#556B2F] transition-all flex flex-col items-center gap-2 shadow-sm group"
             >
               <img src="/telegram.png" alt="Telegram" className="w-7 h-7 object-contain" />
-              <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Telegram</span>
+              <span className="text-[10px] text-gray-600 font-medium uppercase tracking-wider">Telegram</span>
               <span className="font-bold text-xs sm:text-sm text-[#6E3613] group-hover:text-[#556B2F] transition-colors">@Serhii_Babii</span>
             </a>
 
@@ -468,8 +475,8 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
               rel="noreferrer" 
               className="p-4 sm:p-6 bg-[#FAF8F5] rounded-2xl border border-[#F0ECE1] hover:border-[#556B2F] transition-all flex flex-col items-center gap-2 shadow-sm group"
             >
-              <img src="/viber.png" alt="WhatsApp" className="w-7 h-7 object-contain" />
-              <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Viber</span>
+              <img src="/viber.png" alt="Viber" className="w-7 h-7 object-contain" />
+              <span className="text-[10px] text-gray-600 font-medium uppercase tracking-wider">Viber</span>
               <span className="font-bold text-xs sm:text-sm text-[#6E3613] group-hover:text-[#556B2F] transition-colors">+380 98 923 82 94</span>
             </a>
 
@@ -480,7 +487,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
               className="p-4 sm:p-6 bg-[#FAF8F5] rounded-2xl border border-[#F0ECE1] hover:border-[#556B2F] transition-all flex flex-col items-center gap-2 shadow-sm group"
             >
               <img src="/instagram.png" alt="Instagram" className="w-7 h-7 object-contain" />
-              <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Instagram</span>
+              <span className="text-[10px] text-gray-600 font-medium uppercase tracking-wider">Instagram</span>
               <span className="font-bold text-xs sm:text-sm text-[#6E3613] group-hover:text-[#556B2F] transition-colors">@kvitka.garden</span>
             </a>
           </div>
