@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import HomePage from '../HomePage';
 
-const title = 'Доставка квітів у Винники від виробника | Kvitka Garden';
+const title = 'Доставка квітів у Винники від виробника | Kvitka.garden';
 const description = 'Букети й троянди з доставкою у Винники за 200 грн. Від 1 000 грн доставка безкоштовна. Оберіть букет онлайн або заберіть на Тракті Глинянському, 1Е.';
 const url = 'https://www.kvitka.lviv.ua/dostavka-kvitiv-vynnyky';
 const instagram = 'https://www.instagram.com/kvitka.garden/';
@@ -34,7 +34,7 @@ const faq = [
   },
   {
     question: 'Де забрати букет самостійно?',
-    answer: 'Завітайте до Kvitka coffee & flowers у Львові на вул. Тракт Глинянський, 1Е. Узгодьте з нами час самовивозу, щоб букет був готовий до вашого приїзду.',
+    answer: 'Завітайте до Kvitka coffee & flowers у с. Лисиничі на вул. Тракт Глинянський, 1Е. Узгодьте з нами час самовивозу, щоб букет був готовий до вашого приїзду.',
   },
 ];
 
@@ -44,14 +44,14 @@ const structuredData = {
     {
       '@type': 'Florist',
       '@id': 'https://www.kvitka.lviv.ua',
-      name: 'Kvitka Garden',
+      name: 'Kvitka.garden',
       url: 'https://www.kvitka.lviv.ua/',
       image: 'https://www.kvitka.lviv.ua/logo.png',
       telephone: '+380989238294',
       address: {
         '@type': 'PostalAddress',
         streetAddress: 'вул. Тракт Глинянський, 1Е',
-        addressLocality: 'Львів',
+        addressLocality: 'Лисиничі', addressRegion: 'Львівська область',
         addressCountry: 'UA',
       },
       areaServed: ['Винники', 'Лисиничі', 'Підбірці', 'Тракт Глинянський', 'Львів'],
@@ -76,7 +76,7 @@ export default function VynnykyDeliveryPage() {
     <div className="min-h-screen bg-[#FAF8F3] text-[#1A1A1A]">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\u003c') }} />
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
-        <Link href="/" className="font-serif text-xl font-bold">Kvitka Garden</Link>
+        <Link href="/" className="font-serif text-xl font-bold">Kvitka.garden</Link>
         <nav aria-label="Навігація" className="flex flex-wrap gap-4 font-medium">
           <a href="#catalog" className="hover:underline">Букети</a>
           <a href="#delivery" className="hover:underline">Доставка</a>
@@ -133,7 +133,7 @@ export default function VynnykyDeliveryPage() {
           </div>
           <div className="min-w-0 rounded-2xl border border-[#ded8cc] bg-white p-4 sm:p-7">
             <h2 className="mb-5 font-serif text-2xl leading-tight sm:text-3xl">Самовивіз із кав’ярні-квіткарні</h2>
-            <p>Заберіть букет у <strong>Kvitka coffee &amp; flowers</strong> за адресою <strong>Львів, вул. Тракт Глинянський, 1Е</strong>.</p>
+            <p>Заберіть букет у <strong>Kvitka coffee &amp; flowers</strong> за адресою <strong>с. Лисиничі, вул. Тракт Глинянський, 1Е</strong>.</p>
             <a href="https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA" className="mt-3 inline-block underline underline-offset-4">Прокласти маршрут</a>
           </div>
         </section>
@@ -158,7 +158,7 @@ export default function VynnykyDeliveryPage() {
         </section>
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-4 px-4 pb-6 text-sm">
-        <Link href="/" className="font-semibold">Kvitka Garden</Link>
+        <Link href="/" className="font-semibold">Kvitka.garden</Link>
       </footer>
     </div>
   );
