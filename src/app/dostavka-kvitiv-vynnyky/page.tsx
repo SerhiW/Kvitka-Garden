@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 
-const title = 'Доставка квітів у Винники | Букети Kvitka Garden';
+const title = 'Доставка квітів у Винники | Букети Kvitka.garden';
 const description = 'Готові букети й троянди з доставкою у Винники. Замовлення в Instagram або за телефоном, самовивіз у Kvitka coffee & flowers на Тракті Глинянському, 1Е.';
 const url = 'https://www.kvitka.lviv.ua/dostavka-kvitiv-vynnyky';
 const instagram = 'https://www.instagram.com/kvitka.garden/';
@@ -20,7 +20,7 @@ export default function VynnykyDeliveryPage() {
   return (
     <div className="min-h-screen bg-[#FAF8F3] text-[#1A1A1A]">
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
-        <Link href="/" className="font-serif text-xl font-bold">Kvitka Garden</Link>
+        <Link href="/" className="font-serif text-xl font-bold">Kvitka.garden</Link>
         <nav aria-label="Навігація" className="flex flex-wrap gap-4 font-medium">
           <a href="#delivery" className="hover:underline">Доставка</a>
           <a href="#order" className="hover:underline">Контакти</a>
@@ -29,7 +29,7 @@ export default function VynnykyDeliveryPage() {
       <main className="mx-auto max-w-6xl px-4 pb-12">
         <section className="grid overflow-hidden rounded-3xl bg-[#F0ECE1] md:grid-cols-2">
           <div className="self-center p-7 md:p-12">
-            <p className="mb-3 text-sm font-semibold uppercase tracking-widest">Букети від Kvitka Garden</p>
+            <p className="mb-3 text-sm font-semibold uppercase tracking-widest">Букети від Kvitka.garden</p>
             <h1 className="font-serif text-5xl leading-none tracking-tight md:text-6xl">Доставка квітів у Винники</h1>
             <p className="my-5 max-w-lg text-lg">Напишіть нам в Instagram, щоб уточнити, які квіти зараз у наявності, та домовитися про доставку букета.</p>
             <div className="flex flex-wrap items-center gap-4">
@@ -37,7 +37,7 @@ export default function VynnykyDeliveryPage() {
             </div>
           </div>
           <div className="relative min-h-72 md:min-h-96">
-            <Image src="/PXL_20261109_110041649.PORTRAIT_Original.jpeg" alt="Букет кремових і рожевих троянд Kvitka Garden" fill sizes="(max-width: 767px) 100vw, 560px" className="object-cover object-[center_45%]" />
+            <Image src="/PXL_20261109_110041649.PORTRAIT_Original.jpeg" alt="Букет кремових і рожевих троянд Kvitka.garden" fill sizes="(max-width: 767px) 100vw, 560px" className="object-cover object-[center_45%]" />
           </div>
         </section>
         <section className="py-12 md:py-16">
@@ -52,7 +52,7 @@ export default function VynnykyDeliveryPage() {
           </div>
           <div>
             <h2 className="mb-3 font-serif text-3xl">Самовивіз із кав’ярні-квіткарні</h2>
-            <p>Заберіть букет у <strong>Kvitka coffee &amp; flowers</strong> за адресою <strong>Львів, вул. Тракт Глинянський, 1Е</strong>.</p>
+            <p>Заберіть букет у <strong>Kvitka coffee &amp; flowers</strong> за адресою <strong>с. Лисиничі, вул. Тракт Глинянський, 1Е</strong>.</p>
             <a href="https://maps.app.goo.gl/zsJRBTYbdnb8UMhWA" className="mt-3 inline-block underline underline-offset-4">Прокласти маршрут</a>
           </div>
         </section>
@@ -66,7 +66,7 @@ export default function VynnykyDeliveryPage() {
         </section>
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-4 px-4 pb-6 text-sm">
-        <Link href="/" className="font-semibold">Kvitka Garden</Link>
+        <Link href="/" className="font-semibold">Kvitka.garden</Link>
       </footer>
     </div>
   );
