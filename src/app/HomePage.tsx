@@ -187,7 +187,7 @@ export default function HomePage() {
           <Link href="/" className="flex items-center gap-2 sm:gap-4 group">
             <img 
               src="/logo.png" 
-              alt="KVITKA GARDEN Logo" 
+              alt="Kvitka.garden Logo" 
               className="h-10 sm:h-16 w-auto object-contain"
               onError={(e) => {
                 (e.target as HTMLElement).style.display = 'none';
@@ -195,7 +195,7 @@ export default function HomePage() {
             />
             <div className="flex flex-col">
               <span className="font-['Bodoni_Moda'] text-lg sm:text-2xl font-bold tracking-tight text-[#6E3613]">
-                KVITKA GARDEN
+                Kvitka.garden
               </span>
               <span className="text-[8px] sm:text-[9px] text-gray-500 uppercase tracking-[0.2em] -mt-0.5 font-medium">
                 ТРОЯНДИ ВІД ВИРОБНИКА
@@ -363,7 +363,7 @@ export default function HomePage() {
       <section id="why-us" className="py-16 sm:py-24 px-4 sm:px-6 bg-white overflow-hidden">
         <div className="max-w-3xl mx-auto text-center space-y-12">
           <h2 className="text-3xl sm:text-5xl font-['Bodoni_Moda'] font-bold text-[#6E3613]">
-            Чому Kvitka Garden?
+            Чому Kvitka.garden?
           </h2>
 
           <div className="relative py-8 sm:py-12 px-2 flex items-center justify-center">
@@ -487,7 +487,7 @@ export default function HomePage() {
             </h2>
             <p className="text-gray-600 font-light text-sm sm:text-base leading-relaxed">
               Завітайте на каву та свіжі троянди за адресою: <br />
-              <strong className="font-semibold text-[#6E3613]">м. Львів, вул. Тракт Глинянський, 1Е</strong>.
+              <strong className="font-semibold text-[#6E3613]">с. Лисиничі, вул. Тракт Глинянський, 1Е</strong>.
             </p>
             <div className="pt-2">
               <a
@@ -503,8 +503,8 @@ export default function HomePage() {
 
           <div className="h-72 sm:h-96 rounded-3xl overflow-hidden shadow-xl border border-gray-100">
             <iframe
-              title="Kvitka Garden Location Map"
-              src="https://maps.google.com/maps?q=Львів,%20вул.%20Тракт%20Глинянський,%201Е&t=&z=16&ie=UTF8&iwloc=&output=embed"
+              title="Kvitka.garden Location Map"
+              src="https://maps.google.com/maps?q=49.8432776,24.1081737&t=&z=16&ie=UTF8&iwloc=&output=embed"
               className="w-full h-full border-0"
               allowFullScreen={false}
               loading="lazy"
@@ -516,11 +516,11 @@ export default function HomePage() {
       <footer className="bg-[#1A1A1A] text-white py-8 px-6">
         <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-center md:text-left">
           <div>
-            <h3 className="font-['Bodoni_Moda'] text-xl font-bold text-white">KVITKA GARDEN</h3>
+            <h3 className="font-['Bodoni_Moda'] text-xl font-bold text-white">Kvitka.garden</h3>
             <p className="text-xs text-gray-400 mt-0.5">Троянди від виробника у Львові</p>
           </div>
           <div className="text-[11px] text-gray-500 font-light">
-            © KVITKA GARDEN. Усі права захищено.
+            © Kvitka.garden. Усі права захищено.
           </div>
         </div>
         <div className="mx-auto mt-4 max-w-[1440px] text-center">

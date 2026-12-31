@@ -7,7 +7,7 @@ const baseUrl = 'https://kvitka-garden.vercel.app';
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
 
-  title: 'Квіти та букети у Винниках  та у Львові з доставкою | Kvitka Garden',
+  title: 'Квіти та букети у Винниках  та у Львові з доставкою | Kvitka.garden',
   description: 'Квіти з доставкою у Винники, Львів, Підбірці, Лисиничі і на Тракт Глинянський. Власні троянди з теплиць.',
   keywords: [
   'квіти винники',
@@ -16,22 +16,22 @@ export const metadata: Metadata = {
   'троянди львів',
   'доставка квітів львів',
   'букет троянд',
-  'kvitka garden',
+  'Kvitka.garden',
 ],
-  authors: [{ name: 'KVITKA GARDEN' }],
+  authors: [{ name: 'Kvitka.garden' }],
   
   openGraph: {
-    title: 'Квіти та букети у Винниках  та у Львові з доставкою | Kvitka Garden',
+    title: 'Квіти та букети у Винниках  та у Львові з доставкою | Kvitka.garden',
     description: 'Квіти з доставкою у Винники, Львів, Підбірці, Лисиничі і на Тракт Глинянський. Власні троянди з теплиць.',
     url: '/',
-    siteName: 'KVITKA GARDEN',
+    siteName: 'Kvitka.garden',
     locale: 'uk_UA',
     type: 'website',
   },
 
   twitter: {
     card: 'summary_large_image',
-    title: 'Квіти та букети у Винниках  та у Львові з доставкою | Kvitka Garden',
+    title: 'Квіти та букети у Винниках  та у Львові з доставкою | Kvitka.garden',
     description: 'Квіти з доставкою у Винники, Львів, Підбірці, Лисиничі і на Тракт Глинянський. Власні троянди з теплиць.',
   },
 

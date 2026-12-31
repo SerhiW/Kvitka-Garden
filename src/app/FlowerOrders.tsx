@@ -153,10 +153,10 @@ function CustomerFields({ details, change, phoneRequired, allowPast, contactOpti
         </fieldset>
       </> : <fieldset>
         <legend>Адреса самовивозу</legend>
-        <p>Львів, вул. Тракт Глинянський, 1Е.</p>
-        <iframe className="ko-inline-map" title="Карта самовивозу Kvitka Garden" loading="lazy"
+        <p>с. Лисиничі, вул. Тракт Глинянський, 1Е.</p>
+        <iframe className="ko-inline-map" title="Карта самовивозу Kvitka.garden" loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
-          src="https://maps.google.com/maps?q=Львів,%20вул.%20Тракт%20Глинянський,%201Е&z=16&output=embed" />
+          src="https://maps.google.com/maps?q=49.8432776,24.1081737&z=16&output=embed" />
       </fieldset>}
     </section>
     <section>
@@ -404,7 +404,7 @@ export function CustomerOrder({ bankAccount }: { bankAccount?: string }) {
       <picture className="ko-order-success-art">
         <source media="(prefers-reduced-motion: reduce)" srcSet="/kvitka-thank-you.webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/kvitka-thank-you-wink.webp" alt="Дякуємо за замовлення! Kvitka Garden" width={560} height={719} />
+        <img src="/kvitka-thank-you-wink.webp" alt="Дякуємо за замовлення! Kvitka.garden" width={560} height={719} />
       </picture>
       <details className="ko-order-form">
         <summary style={{cursor:'pointer'}}>Реквізити для оплати</summary>
