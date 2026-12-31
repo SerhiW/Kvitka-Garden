@@ -277,6 +277,9 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
           </div>
         )}
       </header>
+      </>}
+      <div role={catalogOnly ? undefined : "main"}>
+      {!catalogOnly && <>
 
       <section className="relative py-12 md:py-28 px-4 sm:px-6 bg-[#FAF8F5]">
         <div className="max-w-4xl mx-auto text-center space-y-6 sm:space-y-8">
@@ -530,13 +533,16 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
         </div>
       </section>
 
+      </>}
+      </div>
+      {!catalogOnly && <>
       <footer className="bg-[#1A1A1A] text-white py-8 px-6">
         <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-center md:text-left">
           <div>
             <h3 className="font-['Bodoni_Moda'] text-xl font-bold text-white">Kvitka.garden</h3>
             <p className="text-xs text-gray-400 mt-0.5">Троянди від виробника у Львові</p>
           </div>
-          <div className="text-[11px] text-gray-500 font-light">
+          <div className="text-[11px] text-gray-300 font-light">
             © Kvitka.garden. Усі права захищено.
           </div>
         </div>
