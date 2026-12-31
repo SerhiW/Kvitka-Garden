@@ -34,8 +34,11 @@ export const samples=cache(async():Promise<Flower[]>=>{
  price:Number(String(b.price).replace(/\D/g,'')),description:b.description?.trim()||copy?.description||'Зберемо схожий букет на замовлення. Склад і вартість узгодимо з вами залежно від сезону та наявності квітів.'};});
 });
 export const lookup=cache(async(id:string)=>{
- if(!valid(id)||!/^([vs])-/.test(id))return;
- return (await (id.startsWith('v-')?stock():samples())).find(f=>f.id===id);
+ if(typeof id!=='string'||!valid(id)||!/^([vs])-/.test(id))return;
+ if(id.startsWith('s-'))return (await samples()).find(f=>f.id===id);
+ const cached=(await stock()).find(f=>f.id===id);
+ // The live Merchant feed may already contain a newly listed bouquet.
+ return cached??(await stock(true)).find(f=>f.id===id);
 });
 const xml=(s:string)=>s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function feed(rows:Flower[]){

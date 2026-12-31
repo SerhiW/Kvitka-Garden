@@ -40,8 +40,16 @@ export function Purchase({label,b}:{label:string;b:Bouquet}){
 }
 type Bouquet={id:string;price:number;description:string;photo:string;gallery?:Record<string,string>};
 const isDessert=(b:Bouquet)=>/^коробка з десертами/i.test(b.description?.trim()||'');
+function preview(src:string){
+ const base='https://res.cloudinary.com/cjobkydu/image/upload/';
+ return src.startsWith(base)&&/^v[0-9]+[/]kvitka[/]/.test(src.slice(base.length))
+   ?src.replace(base,base+'c_limit,w_720,f_webp,q_auto:good/'):src;
+}
 function Product({b,first,compact=false}:{b:Bouquet;first:boolean;compact?:boolean}){
- const pics=Object.values(b.gallery||{cover:b.photo});
+ const pics=[...new Set([b.photo,...Object.values(b.gallery||{})].filter(Boolean))];
+ const [originals,setOriginals]=useState<string[]>([]);
+ const small=(src:string)=>originals.includes(src)?src:preview(src);
+ const retry=(src:string)=>{if(small(src)!==src)setOriginals(prev=>[...prev,src])};
  const [index,choose]=useState(0);
  const n=index%pics.length;
  const dialog=useRef<HTMLDialogElement>(null),start=useRef(0);
@@ -52,8 +60,8 @@ function Product({b,first,compact=false}:{b:Bouquet;first:boolean;compact?:boole
  const alt=title||b.description||'Готовий букет';
  return <article data-bouquet={b.id} className="stem">
  <div className="photos"><button type="button" className="cover" aria-label="Збільшити фото букета" {...swipe} onClick={()=>dialog.current?.showModal()}>
- <img src={pics[n]} alt={alt} loading={first?'eager':'lazy'}/><span className="zoom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span></button>
- {pics.length>1&&<div className="film">{pics.map((src,i)=><button key={src} aria-pressed={n===i} aria-label={'Фото '+(i+1)+' з '+pics.length} onClick={()=>choose(i)}><img loading="lazy" alt="" src={src}/></button>)}</div>}</div>
+ <img src={small(pics[n])} onError={()=>retry(pics[n])} decoding="async" fetchPriority={first?'high':'auto'} alt={alt} loading={first?'eager':'lazy'}/><span className="zoom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span></button>
+ {pics.length>1&&<div className="film">{pics.map((src,i)=><button key={src} aria-pressed={n===i} aria-label={'Фото '+(i+1)+' з '+pics.length} onClick={()=>choose(i)}><img loading="lazy" alt="" src={small(src)} onError={()=>retry(src)}/></button>)}</div>}</div>
  <div className="choice"><span className="available">{compact&&!isDessert(b)?'Цей букет зараз у наявності':'У наявності'}</span>
  {isDessert(b)&&(compact&&b.description.length>70?<details style={{width:'100%',fontSize:14,overflowWrap:'anywhere'}}><summary style={{cursor:'pointer'}}>Коробка з десертами</summary><p>{b.description}</p></details>:<p>{b.description}</p>)}
  <strong>{b.price.toLocaleString('uk-UA')} грн</strong>
