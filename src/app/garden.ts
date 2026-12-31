@@ -1,10 +1,11 @@
+import {flowerCopy} from './flowers';
 import Papa from 'papaparse';
 import {cache} from 'react';
 
 export const origin='https://www.kvitka.lviv.ua';
 const source=process.env.KVITKA_ORIGIN||'https://orders.kvitka.lviv.ua';
 type Ready={id:string;photo:string;gallery?:Record<string,string>;price:number;description:string;status?:string};
-type Sample={id:string;name:string;image:string;price:string};
+type Sample={description?:string;id:string;name:string;image:string;price:string};
 export type Flower={id:string;name:string;image:string;price:number;description:string;item?:Ready};
 export const link=(id:string)=>origin+'/bukety-v-naiavnosti?buket='+encodeURIComponent(id);
 const valid=(id:string)=>/^[a-zA-Z0-9_-]{1,64}$/.test(id);
@@ -16,20 +17,21 @@ async function read(url:string,seconds:number){
 export const stock=cache(async(fresh=false):Promise<Flower[]>=>{
  const rows:Ready[]=await (await read(source+'/api/showcase',fresh?0:60)).json();
  return rows.filter(b=>valid(b.id)&&(!b.status||b.status==='В наявності')&&b.price>0&&Number.isFinite(b.price)&&/^https:\/\//.test(b.photo)&&!/^коробка з десертами/i.test(b.description?.trim()||'')).map(item=>{
- const ref=item.id.slice(0,8).toUpperCase();
+ const copy=flowerCopy(item.photo);
  const text=item.description?.trim()||'';
- return {id:'v-'+item.id,name:(text.split(/[.\n]/)[0]?.slice(0,85)||'Готовий букет зі свіжих квітів')+' №'+ref,
- description:text||'Букет зі свіжих квітів на фото. Самовивіз із квіткарні на Тракті Глинянському або доставка у Винники та Львів.',
+ return {id:'v-'+item.id,name:copy?.title||(text.split(/[.\n]/)[0]?.slice(0,85)||'Готовий букет зі свіжих квітів'),
+ description:text||copy?.description||'Букет зі свіжих квітів на фото. Самовивіз із квіткарні на Тракті Глинянському або доставка у Винники та Львів.',
  image:item.photo,price:item.price,item};
  });
 });
 export const samples=cache(async():Promise<Flower[]>=>{
  const rows:Sample[]=process.env.KVITKA_ORIGIN ? await (await read(source+'/api/catalog',600)).json()
  : Papa.parse<Sample>(await (await read(SHEET,600)).text(),{header:true,skipEmptyLines:true}).data;
- return rows.filter(b=>b.id&&valid(b.id)&&b.name&&/^https:\/\//.test(b.image)).map(b=>({
- id:'s-'+b.id,name:b.name.trim()+' · зразок №'+b.id,
- image:b.image.replace(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+).*/,'https://lh3.googleusercontent.com/d/$1'),
- price:Number(String(b.price).replace(/\D/g,'')),description:'Зберемо схожий букет на замовлення. Склад і вартість узгодимо з вами залежно від сезону та наявності квітів.'}));
+ return rows.filter(b=>b.id&&valid(b.id)&&b.name&&/^https:\/\//.test(b.image)).map(b=>{
+ const image=b.image.replace(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+).*/,'https://lh3.googleusercontent.com/d/$1');
+ const copy=flowerCopy(image);
+ return {id:'s-'+b.id,name:copy?.title||b.name.trim(),image,
+ price:Number(String(b.price).replace(/\D/g,'')),description:b.description?.trim()||copy?.description||'Зберемо схожий букет на замовлення. Склад і вартість узгодимо з вами залежно від сезону та наявності квітів.'};});
 });
 export const lookup=cache(async(id:string)=>{
  if(!valid(id)||!/^([vs])-/.test(id))return;

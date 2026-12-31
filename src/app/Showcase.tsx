@@ -1,4 +1,5 @@
 'use client';
+import {flowerCopy} from './flowers';
 import {useState,useEffect,useRef} from 'react';
 
 import {createPortal} from 'react-dom';
@@ -47,12 +48,14 @@ function Product({b,first,compact=false}:{b:Bouquet;first:boolean;compact?:boole
  const label='Вітрина №'+b.id.slice(0,8).toUpperCase()+' • '+b.price+' грн '+b.description;
  const step=(d:number)=>choose((n+d+pics.length)%pics.length);
  const swipe={onTouchStart:(e:React.TouchEvent)=>{start.current=e.touches[0].clientX},onTouchEnd:(e:React.TouchEvent)=>{const dx=e.changedTouches[0].clientX-start.current;if(Math.abs(dx)>48)step(dx<0?1:-1)}};
- const alt=b.description||'Готовий букет';
+ const title=flowerCopy(b.photo)?.title;
+ const alt=title||b.description||'Готовий букет';
  return <article data-bouquet={b.id} className="stem">
  <div className="photos"><button type="button" className="cover" aria-label="Збільшити фото букета" {...swipe} onClick={()=>dialog.current?.showModal()}>
  <img src={pics[n]} alt={alt} loading={first?'eager':'lazy'}/><span className="zoom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span></button>
  {pics.length>1&&<div className="film">{pics.map((src,i)=><button key={src} aria-pressed={n===i} aria-label={'Фото '+(i+1)+' з '+pics.length} onClick={()=>choose(i)}><img loading="lazy" alt="" src={src}/></button>)}</div>}</div>
  <div className="choice"><span className="available">{compact&&!isDessert(b)?'Цей букет зараз у наявності':'У наявності'}</span>
+ {title&&<p style={{fontWeight:600}}>{title}</p>}
  {b.description&&(compact&&b.description.length>70?<details style={{width:'100%',fontSize:14,overflowWrap:'anywhere'}}><summary style={{cursor:'pointer'}}>{isDessert(b)?'Коробка з десертами':'Опис букета'}</summary><p>{b.description}</p></details>:<p>{b.description}</p>)}
  <strong>{b.price.toLocaleString('uk-UA')} грн</strong>
  <Purchase b={b} label={label}/></div>

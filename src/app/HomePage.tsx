@@ -1,4 +1,5 @@
 'use client';
+import {flowerCopy} from './flowers';
 import Showcase from './Showcase';
 
 import { useState, useEffect, useRef } from 'react';
@@ -60,6 +61,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
               ...item,
               id: item.id || `prod-${index}`,
               image: fixGoogleDriveUrl(item.image),
+              name: flowerCopy(fixGoogleDriveUrl(item.image))?.title || item.name,
             }));
             setProducts(formattedProducts);
             setLoading(false);
@@ -349,7 +351,8 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
                       {item.image?<img loading="lazy" decoding="async" src={item.image} alt={item.name} className="size-full object-cover"/>:'Без фото'}
                     </a>
                     <div className="choice">
-                      <strong style={parsePrice(item.price)<500?{fontSize:15,whiteSpace:"normal"}:undefined}>{parsePrice(item.price)>=500?parsePrice(item.price).toLocaleString('uk-UA')+' ₴':samplePrice(item)}</strong>
+                      <p className="font-medium">{item.name}</p>
+                      <span data-nosnippet="" style={{marginTop:"auto"}}><strong style={parsePrice(item.price)<500?{fontSize:15,whiteSpace:"normal"}:undefined}>{parsePrice(item.price)>=500?<> <small style={{font:'12px Arial',display:'block'}}>Орієнтовно</small>{parsePrice(item.price).toLocaleString('uk-UA')+' ₴'}</>:samplePrice(item)}</strong></span>
                       <button onClick={()=>openOrderModal(item.id)}>Замовити схожий</button>
                     </div>
                   </article>
@@ -570,7 +573,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
                   )}
                   <div className="min-w-0 flex-1">
                     <h4 className="font-bold text-xs text-[#1A1A1A] truncate">{currentProductObj.name}</h4>
-                    <p className="text-xs text-[#6E3613] font-semibold">{samplePrice(currentProductObj)}</p>
+                    <p className="text-xs text-[#6E3613] font-semibold">{parsePrice(currentProductObj.price)>=500?'Орієнтовно ':''}{samplePrice(currentProductObj)}</p>
                   </div>
                 </div>
               )}
