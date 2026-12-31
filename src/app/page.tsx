@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import HomeContent from './HomePage'; 
 
 export const metadata: Metadata = {
-  title: ' Квіти та букети у Винниках і Львові з доставкою | Kvitka Garden',
+  title: ' Квіти та букети у Винниках і Львові з доставкою | Kvitka.garden',
   description: 'Доставка свіжих троянд по Львову та передмістю прямо з власних теплиць. Замовляйте вишукані букети онлайн або завітайте до кав’ярні-квіткарні Kvitka coffee & flowers.',
   keywords: [
     'доставка квітів львів',
@@ -10,10 +10,10 @@ export const metadata: Metadata = {
     'троянди від виробника львів',
     'квіти трак глинянський',
     'букети троянд львів',
-    'kvitka garden',
+    'Kvitka.garden',
     'kvitka coffee and flowers'
   ],
-  authors: [{ name: 'KVITKA GARDEN' }],
+  authors: [{ name: 'Kvitka.garden' }],
   metadataBase: new URL('https://www.kvitka.lviv.ua'), 
   alternates: {
     canonical: 'https://www.kvitka.lviv.ua/',
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     title: 'Квіти з доставкою у Винники, Львів, Підбірці, Лисиничі і на Тракт Глинянський. Власні троянди з теплиць.',
     description: 'Власні теплиці • Завжди свіжий зріз • Доставка по Львову та передмістю. Замовляйте авторські букети онлайн.',
     url: 'https://www.kvitka.lviv.ua',
-    siteName: 'KVITKA GARDEN',
+    siteName: 'Kvitka.garden',
     locale: 'uk_UA',
     type: 'website',
     images: [
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
         url: '/logo.png', 
         width: 1200,
         height: 630,
-        alt: 'KVITKA GARDEN — Свіжі троянди у Львові',
+        alt: 'Kvitka.garden — Свіжі троянди у Львові',
       },
     ],
   },
@@ -50,23 +50,24 @@ export const metadata: Metadata = {
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Florist',
-  name: 'KVITKA GARDEN',
+  name: 'Kvitka.garden',
   image: 'https://www.kvitka.lviv.ua/logo.png',
   '@id': 'https://www.kvitka.lviv.ua',
   url: 'https://www.kvitka.lviv.ua',
-  telephone: '+380937507786',
+  telephone: '+380989238294',
+  areaServed: ['Винники', 'Лисиничі', 'Підбірці', 'Тракт Глинянський', 'Львів'],
   priceRange: '₴₴',
   address: {
     '@type': 'PostalAddress',
     streetAddress: 'вул. Тракт Глинянський, 1Е',
-    addressLocality: 'Львів',
-    postalCode: '79000',
+    addressLocality: 'Лисиничі', addressRegion: 'Львівська область',
+
     addressCountry: 'UA',
   },
   geo: {
     '@type': 'GeoCoordinates',
-    latitude: 49.8415, 
-    longitude: 24.0853,
+    latitude: 49.8432776,
+    longitude: 24.1081737,
   },
   openingHoursSpecification: {
     '@type': 'OpeningHoursSpecification',
