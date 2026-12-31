@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { CustomerOrder } from '../FlowerOrders';
 
-const title = 'Замовлення квітів | Kvitka Garden';
-const description = 'Замовте квіти з доставкою або самовивозом у Kvitka Garden.';
+const title = 'Замовлення квітів | Kvitka.garden';
+const description = 'Замовте квіти з доставкою або самовивозом у Kvitka.garden.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://orders.kvitka.lviv.ua'),
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     title,
     description,
     url: '/order',
-    siteName: 'Kvitka Garden',
+    siteName: 'Kvitka.garden',
     locale: 'uk_UA',
     type: 'website',
     images: [{
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
       width: 1200,
       height: 630,
       type: 'image/jpeg',
-      alt: 'Рожеві й персикові троянди на оливковому тлі. Замовити квіти в Kvitka Garden.',
+      alt: 'Рожеві й персикові троянди на оливковому тлі. Замовити квіти в Kvitka.garden.',
     }],
   },
   twitter: { card: 'summary_large_image', title, description },
