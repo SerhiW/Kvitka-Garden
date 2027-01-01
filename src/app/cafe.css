@@ -83,3 +83,35 @@
 .coffeePage a:focus-visible,.coffeePage summary:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 @media(max-width:800px){.coffeePage .coffeeHero img{height:clamp(260px,39svh,490px)}.coffeePage .coffeeHero address{display:block}.coffeePage h1 i{font-size:.73em}}
 @media(max-width:420px){.coffeePage header{gap:6px}.coffeePage nav{gap:10px}.coffeePage .coffeeActions{gap:12px}.coffeePage h1{font-size:14vw}}
+.coffeePage section.reasons{display:block;padding:clamp(36px,6vw,100px) 6vw}
+.coffeePage .reasons h2{margin:0 0 3vw}
+.coffeePage .reasons .coffeeTriptych{padding:0;margin:0;gap:2vw}
+.reasons figure{margin:0;min-width:0}
+.reasons figcaption{font:clamp(20px,1.9vw,34px)/1.25 Georgia,serif;color:var(--olive);margin-top:14px}
+.coffeePage .cafeNotes{align-items:start}
+.coffeePage .cafeNotes h2{font-size:clamp(30px,2.8vw,52px);margin:0 0 14px}
+.coffeePage .cafeNotes p{margin:0}
+.coffeePage .cafeFeed ul{grid-template-columns:repeat(3,minmax(0,1fr))}
+.coffeePage .cafeFeed img{aspect-ratio:1;transition:transform .4s}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.cafeFeed a:hover img{transform:scale(1.04)}}
+@media(max-width:800px){
+.coffeePage .reasons h2{margin-bottom:24px}
+.coffeePage .reasons .coffeeTriptych{grid-template-columns:1fr;gap:16px}
+.reasons figure{display:grid;grid-template-columns:38% 1fr;align-items:center;gap:6%}
+.reasons figcaption{margin:0}
+.coffeePage .reasons .coffeeTriptych img{aspect-ratio:1}
+.coffeePage .cafeFeed ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+.coffeePage .cafeNotes>div{padding:30px 6vw 0}
+.coffeePage .coffeeHero address a{display:block}
+.coffeePage nav a:nth-child(2){display:inline}
+}
+.coffeePage header img{display:block;width:64px;height:64px;mix-blend-mode:multiply}
+.coffeePage header{padding-block:12px}
+.coffeePage .reasons .moments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2vw;padding:0}
+.coffeePage .moments img{height:auto;aspect-ratio:4/5}
+.moments h3{font:normal clamp(23px,2vw,38px)/1.12 Georgia,serif;color:var(--olive);letter-spacing:-.035em;margin:20px 0 12px;text-wrap:balance}
+.coffeePage .moments p{font-size:15px;margin:0}
+@media(max-width:1000px){.coffeePage .reasons .moments{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 4vw}}
+@media(max-width:560px){.coffeePage .reasons .moments{grid-template-columns:1fr}.moments article{display:grid;grid-template-columns:34% 1fr;column-gap:5%}.moments h3{margin:0 0 8px}.coffeePage .moments img{grid-row:1/3;height:100%;min-height:140px}.coffeePage .moments p{font-size:14px;line-height:1.45}}
+.coffeePage header img{width:126px;height:84px;object-fit:cover}.coffeePage header{padding-block:4px}
+.coffeePage header img{width:100px;height:106px;object-fit:contain}
