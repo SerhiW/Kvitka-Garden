@@ -11,7 +11,7 @@ const schema={'@context':'https://schema.org','@type':'CafeOrCoffeeShop',name:'K
 export default function Cafe(){
  return <div className="coffeePage">
  <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema)}}/>
- <header><a href={base} aria-label="Kvitka.garden — на головну"><img width="64" height="64" src="/coffee-logo.png" alt="Kvitka coffee & flowers"/></a><nav><a href={shelf}>Букети</a><a href="#visit">Контакти</a></nav></header>
+ <header><img width="64" height="64" src="/coffee-logo.png" alt="Kvitka coffee & flowers"/><nav><a href={shelf}>Букети</a><a href="#visit">Контакти</a></nav></header>
  <main>
  <section className="coffeeHero">
  <img fetchPriority="high" src="/cafe-11.webp" alt="Столик на двох біля оливкової лави та полиці з рослинами"/>
@@ -21,22 +21,37 @@ export default function Cafe(){
  <address>Тракт Глинянський, 1Е<br/><a href={route}>Графік на сьогодні</a></address>
  <div className="coffeeActions"><a href={route}>Прокласти маршрут ↗</a><a href="#instagram">Instagram ↓</a></div>
  </div></section>
- <section className="reasons"><h2>Сюди приходять, <i>щоб…</i></h2>
+ <section className="cafePerks"><h2>Кава й квіти <i>в одному місці</i></h2>
+<ul>{[
+ ['Власні троянди','Вирощуємо троянди в Підбірцях і збираємо з них букети для кав’ярні.'],
+ ['Раді собакам','Заходьте на каву разом із чотирилапим другом.'],
+ ['Квіти для дому','Щотижня готуємо невеликі букети. Можна взяти з вазою або без.'],
+ ['Коробки з десертами','Для себе, на подарунок або до букета. Наповнення щоразу свіже.'],
+ ['Доставка квітів','Доставимо букет у Винники, Львів, Лисиничі та Підбірці.'],
+ ['Безкоштовне паркування','Поруч є паркувальний майданчик — заїхати на каву зручно.']
+].map(([title,body])=><li key={title}><h3>{title}</h3><p>{body}</p></li>)}</ul></section>
+<section className="reasons"><h2>Сюди приходять, <i>щоб…</i></h2>
 <div className="moments">{[
- ['takeaway-cups-gnome','Випити ранкову каву біля дому','Забігайте дорогою на роботу. Приготуємо улюблену каву з собою.'],
- ['kid-cocoa-chair','Прийти з дитиною','Для малечі є дитячий куточок і какао без цукру. Для вас — час на каву.'],
- ['laptop-coffee-table','Попрацювати з ноутбуком','Знайдіть затишний столик, під’єднайтеся до Wi-Fi й працюйте за чашкою кави.'],
- ['guest-bouquet-coffee','Обрати букет','Поки готуємо каву, придивіться до квітів на вітрині. Допоможемо з вибором.']
- ].map(([photo,name,text])=><article key={photo}><img loading="lazy" src={'/'+photo+'-600.webp'} alt=""/><h3>{name}</h3><p>{text}</p></article>)}</div></section>
- <section className="coffeeRoses"><img loading="lazy" src="/20fc.webp" alt="Букет кремових троянд у руках флористки"/><div>
+ ['takeaway-cups-gnome','Випити ранкову каву біля дому','Забігайте дорогою на роботу. Приготуємо улюблену каву з собою.',"Дуже класно мати таку кав'ярню біля дому.",'Petro'],
+ ['kid-cocoa-chair','Прийти з дитиною','Для малечі є дитячий куточок і какао без цукру. Для вас — час на каву.',"…є дитячий куточок і час з дитиною пролетів дуже швидко і приємно",'Vasylyna Melnykovych'],
+ ['laptop-coffee-table','Попрацювати з ноутбуком','Знайдіть затишний столик, під’єднайтеся до Wi-Fi й працюйте за чашкою кави.',"Найголовніше, можна спокійно попрацювати за ноутбуком та користуватися вай-фаєм.",'Лідія Варжель'],
+ ['guest-bouquet-coffee','Обрати букет','Поки готуємо каву, придивіться до квітів на вітрині. Допоможемо з вибором.',"…смачні десерти та кава, дуже гарні та ніжні букетики…",'Іванна Гривнак']
+ ].map(([photo,name,text,quote,author])=><article key={photo}><img loading="lazy" src={'/'+photo+'-600.webp'} alt=""/><h3>{name}</h3><p>{text}</p><blockquote>«{quote}»<cite>{author} · Google Maps</cite></blockquote></article>)}</div></section>
+ <section className="cafeBrunch"><h2>Напої й сніданки, <i>з яких варто почати</i></h2>
+<article><img loading="lazy" src="/autumn-drinks-800.webp" alt="Авторські напої кав’ярні"/><h3>Авторські напої</h3><p>Спробуйте горіхове капучино або зігрійтеся теплим Orange.</p></article>
+<article><img loading="lazy" src="/syrnyky-coffee-breakfast-800.webp" alt="Сирники й кава до сніданку"/><h3>Сирники з кавою</h3><p>Щодня з 8:00 до 13:00 готуємо солодкі й солоні сирники. Обирайте до них улюблену каву.</p></article></section>
+<section className="coffeeRoses"><img loading="lazy" src="/20fc.webp" alt="Букет кремових троянд у руках флористки"/><div>
  <small>Квіти в кав’ярні</small><h2>Зайти на каву.<br/><i>Вийти з букетом.</i></h2>
  <p>Виберіть готовий букет у кав’ярні або замовте онлайн і заберіть, коли зайдете на каву.</p>
  <a href={shelf}>Готові букети й ціни ↗</a></div></section>
- <section className="cafeNotes">
- <div><h2>Коробки з десертами</h2><p>Для себе, на подарунок або до букета. Наповнення щоразу свіже.</p></div>
- <div><h2>Безкоштовне паркування</h2><p>Поруч є паркувальний майданчик — заїхати на каву зручно.</p></div>
- </section>
- <section className="cafeFeed" id="instagram" aria-labelledby="igheading"><div><h2 id="igheading">Кав’ярня в Instagram</h2><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer">@kvitka.coffee ↗</a></div><ul><li><a href="https://www.instagram.com/kvitka.coffee/reel/DeTamkiNWZ5/" target="_blank" rel="noopener noreferrer"><img src="/DeTamkiNWZ5.webp" alt="Кавомашина в теплому світлі барної стійки" loading="lazy" decoding="async"/></a></li>
+ <section className="cafeReviews"><small>Google Maps</small><h2>Чому сюди повертаються</h2>
+<div>{[
+ ['…поки малеча бавилась я насолодилась ароматною каваю і смачнючим тірамісу…','Марія Вітрів'],
+ ['…ви завжди тут знайдете свіжі та яскраві квіти в будь-яку пору року :)','МіксДекор'],
+ ['Дуже смачна кава та сінабони. А ще є лавандовий сироп, який я так обожнюю! 💜','Дарина Матвійчук']
+].map(([quote,who])=><blockquote key={who}>«{quote}»<cite>{who}</cite></blockquote>)}</div>
+<a href={route}>Переглянути відгуки на Google Maps ↗</a></section>
+<section className="cafeFeed" id="instagram" aria-labelledby="igheading"><div><h2 id="igheading">Кав’ярня в Instagram</h2><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer">@kvitka.coffee ↗</a></div><ul><li><a href="https://www.instagram.com/kvitka.coffee/reel/DeTamkiNWZ5/" target="_blank" rel="noopener noreferrer"><img src="/DeTamkiNWZ5.webp" alt="Кавомашина в теплому світлі барної стійки" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/p/DfwbvAtjcD1/" target="_blank" rel="noopener noreferrer"><img src="/DfwbvAtjcD1.webp" alt="Червоні троянди з атласною стрічкою" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/reel/DhGMtDttixY/" target="_blank" rel="noopener noreferrer"><img src="/DhGMtDttixY.webp" alt="Лате з вершками та шоколадним печивом" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/p/DgHdLK7N-WI/" target="_blank" rel="noopener noreferrer"><img src="/DgHdLK7N-WI.webp" alt="Шоколадні десерти у формі подарунків" loading="lazy" decoding="async"/></a></li>

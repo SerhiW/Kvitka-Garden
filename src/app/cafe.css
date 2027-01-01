@@ -115,3 +115,18 @@
 @media(max-width:560px){.coffeePage .reasons .moments{grid-template-columns:1fr}.moments article{display:grid;grid-template-columns:34% 1fr;column-gap:5%}.moments h3{margin:0 0 8px}.coffeePage .moments img{grid-row:1/3;height:100%;min-height:140px}.coffeePage .moments p{font-size:14px;line-height:1.45}}
 .coffeePage header img{width:126px;height:84px;object-fit:cover}.coffeePage header{padding-block:4px}
 .coffeePage header img{width:100px;height:106px;object-fit:contain}
+.coffeePage :is(.cafePerks,.cafeReviews){display:block;padding:clamp(40px,6vw,100px) 6vw}
+.coffeePage .cafePerks h2,.coffeePage .cafeBrunch h2{margin:0;grid-column:1/-1;text-wrap:balance}
+.cafePerks ul,.coffeePage .cafeReviews>div{display:grid;grid-template-columns:repeat(3,1fr);gap:32px 4vw;margin:36px 0 0;padding:0;list-style:none}
+.cafePerks li{border-top:1px solid var(--line);padding-top:18px}
+.coffeePage :is(.cafePerks,.cafeBrunch) h3{font:normal clamp(24px,2.2vw,38px)/1.2 Georgia,serif;letter-spacing:-.035em;color:var(--olive);margin:0 0 10px}
+.coffeePage :is(.cafePerks,.cafeBrunch) p{margin:0}
+.coffeePage .reasons{background:#f0ede4}
+.coffeePage blockquote{margin:20px 0 0;font:italic 18px/1.45 Georgia,serif;color:var(--olive);grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
+.coffeePage cite{display:block;font:13px/1.45 Arial,sans-serif;margin-top:10px}
+.coffeePage .cafeBrunch{align-items:start;padding:clamp(40px,6vw,100px) 6vw;gap:30px 3vw}
+.coffeePage .cafeBrunch img{height:auto;aspect-ratio:4/3;margin-bottom:20px}
+.coffeePage .cafeReviews>div{margin:0 0 30px}
+.cafeReviews blockquote{grid-column:auto;font-size:clamp(19px,1.55vw,27px)}
+@media(max-width:850px){.cafePerks ul{grid-template-columns:1fr 1fr}.coffeePage .cafeReviews>div{grid-template-columns:1fr;gap:0}}
+@media(max-width:600px){.cafePerks ul,.coffeePage .cafeBrunch{grid-template-columns:1fr}.cafePerks ul{gap:16px;margin-top:20px}.coffeePage .moments blockquote{margin-top:12px;padding:0 0 0 14px;border:0;border-left:2px solid var(--line);font-size:16px}}
