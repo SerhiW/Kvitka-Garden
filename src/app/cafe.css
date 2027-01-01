@@ -125,8 +125,14 @@
 .coffeePage blockquote{margin:20px 0 0;font:italic 18px/1.45 Georgia,serif;color:var(--olive);grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
 .coffeePage cite{display:block;font:13px/1.45 Arial,sans-serif;margin-top:10px}
 .coffeePage .cafeBrunch{align-items:start;padding:clamp(40px,6vw,100px) 6vw;gap:30px 3vw}
-.coffeePage .cafeBrunch img{height:auto;aspect-ratio:4/3;margin-bottom:20px}
+.coffeePage .cafeBrunch img{height:auto;aspect-ratio:3/4;object-fit:contain;margin-bottom:20px}
 .coffeePage .cafeReviews>div{margin:0 0 30px}
 .cafeReviews blockquote{grid-column:auto;font-size:clamp(19px,1.55vw,27px)}
 @media(max-width:850px){.cafePerks ul{grid-template-columns:1fr 1fr}.coffeePage .cafeReviews>div{grid-template-columns:1fr;gap:0}}
 @media(max-width:600px){.cafePerks ul,.coffeePage .cafeBrunch{grid-template-columns:1fr}.cafePerks ul{gap:16px;margin-top:20px}.coffeePage .moments blockquote{margin-top:12px;padding:0 0 0 14px;border:0;border-left:2px solid var(--line);font-size:16px}}
+
+.coffeePage .cafeBrunch{max-width:1140px;margin-inline:auto}
+.coffeePage .cafeFeed ul{grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(5px,.8vw,14px)}
+.coffeePage .cafeFeed img{aspect-ratio:4/5}
+@media(max-width:900px){.coffeePage .cafeFeed ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.coffeePage .cafeFeed ul{grid-template-columns:repeat(3,minmax(0,1fr))}}
