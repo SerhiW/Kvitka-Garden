@@ -39,7 +39,7 @@ export default function Cafe(){
  ['guest-bouquet-coffee','Обрати букет','Поки готуємо каву, придивіться до квітів на вітрині. Допоможемо з вибором.',"…смачні десерти та кава, дуже гарні та ніжні букетики…",'Іванна Гривнак']
  ].map(([photo,name,text,quote,author])=><article key={photo}><img loading="lazy" src={'/'+photo+'-600.webp'} alt=""/><h3>{name}</h3><p>{text}</p><blockquote>«{quote}»<cite>{author} · Google Maps</cite></blockquote></article>)}</div></section>
  <section id="cafe-menu" aria-labelledby="menu-title">
-<figure><img loading="lazy" src="/cafe-4.webp" alt="Бариста подає напій за стійкою" width="750" height="1015"/><figcaption><h2 id="menu-title">Меню</h2><small>Kvitka coffee &amp; flowers</small></figcaption></figure>
+<figure><img loading="eager" src="/cafe-4.webp" alt="Бариста подає напій за стійкою" width="750" height="1015"/><figcaption><h2 id="menu-title">Меню</h2><span className="coverBrand">Kvitka<br/><i>coffee &amp; flowers</i></span></figcaption></figure>
 <CafeMenu/>
 <a href="/menu-breakfast.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-breakfast.webp" width="1024" height="1536" alt="Сирники й млинці з кавою або чаєм, від 245 до 295 грн"/></a>
 </section>

@@ -145,7 +145,9 @@
 .coffeePage #cafe-menu{padding:clamp(36px,5vw,90px) 5vw;grid-template-columns:1fr minmax(355px,1.22fr) 1fr;gap:clamp(12px,1.6vw,28px);align-items:stretch;max-width:1580px;margin:auto}
 #cafe-menu figcaption{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8% 10%;background:linear-gradient(transparent 42%,rgba(22,18,10,.12) 55%,rgba(22,18,10,.84));color:white}
 .coffeePage #menu-title{margin:0 0 10px;color:inherit;font:italic 400 clamp(54px,5.4vw,86px)/1 Georgia,serif;letter-spacing:-.05em}
-#cafe-menu figcaption small{font-size:clamp(10px,.85vw,13px);letter-spacing:.14em}
+#cafe-menu .coverBrand{font:normal 400 clamp(26px,2.2vw,38px)/1 Georgia,serif;letter-spacing:-.055em}
+#cafe-menu .coverBrand i{display:block;font-size:.78em;line-height:1.12}
+@media(max-width:800px){#cafe-menu .coverBrand i{font-size:.73em}}
 #cafe-menu figure{position:relative;margin:0}
 #cafe-menu figure img{position:absolute;inset:0;height:100%;object-position:50% 35%}
 #cafe-menu a{align-self:center;cursor:zoom-in}
@@ -166,4 +168,4 @@
 .bookFoot button[aria-current]:after,.bookControls button:hover{background:var(--olive);color:white}
 @media(prefers-reduced-motion:no-preference){.bookRail{scroll-behavior:smooth}}
 @media(max-width:980px){.coffeePage #cafe-menu{grid-template-columns:1fr 1fr}#cafe-menu .priceBook{grid-column:1/-1;grid-row:2;padding:20px 5vw}.bookRail dl{font-size:16px}}
-@media(max-width:580px){.coffeePage #cafe-menu{grid-template-columns:1fr}#cafe-menu figure{grid-row:1;aspect-ratio:5/4}#cafe-menu figure img{object-position:50% 25%}#cafe-menu figcaption{padding:6%;background:linear-gradient(transparent 28%,rgba(22,18,10,.85))}.coffeePage #cafe-menu{row-gap:0}#cafe-menu a{margin-top:18px}.bookRail dl{font-size:15px}}
+@media(max-width:580px){.coffeePage #cafe-menu{grid-template-columns:1fr}#cafe-menu figure{grid-row:1;width:100%;min-width:0}#cafe-menu figure img{position:static;width:100%;height:auto;object-fit:contain}#cafe-menu figcaption{padding:6%;background:linear-gradient(transparent 45%,rgba(22,18,10,.87))}.coffeePage #cafe-menu{row-gap:0}#cafe-menu a{margin-top:18px}.bookRail dl{font-size:15px}}
