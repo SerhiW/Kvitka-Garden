@@ -37,10 +37,13 @@ export default function Cafe(){
  ['laptop-coffee-table','Попрацювати з ноутбуком','Знайдіть затишний столик, під’єднайтеся до Wi-Fi й працюйте за чашкою кави.',"Найголовніше, можна спокійно попрацювати за ноутбуком та користуватися вай-фаєм.",'Лідія Варжель'],
  ['guest-bouquet-coffee','Обрати букет','Поки готуємо каву, придивіться до квітів на вітрині. Допоможемо з вибором.',"…смачні десерти та кава, дуже гарні та ніжні букетики…",'Іванна Гривнак']
  ].map(([photo,name,text,quote,author])=><article key={photo}><img loading="lazy" src={'/'+photo+'-600.webp'} alt=""/><h3>{name}</h3><p>{text}</p><blockquote>«{quote}»<cite>{author} · Google Maps</cite></blockquote></article>)}</div></section>
- <section className="cafeBrunch"><h2>Напої й сніданки, <i>з яких варто почати свій день.</i></h2>
-<article><img loading="lazy" src="/cafe-4.webp" alt="Бариста подає напій за стійкою"/><h3>Авторські напої</h3><p>Поєднуємо сезонні смаки й готуємо напої за власними рецептами.</p></article>
-<article><img loading="lazy" src="/syrnyky-full.webp" alt="Сирники з ягідним соусом і чашка кави"/><h3>Сирники з кавою</h3><p>Солодкі чи солоні — готуємо сирники весь день. До них обирайте улюблену каву.</p></article></section>
-<section className="coffeeRoses"><img loading="lazy" src="/20fc.webp" alt="Букет кремових троянд у руках флористки"/><div>
+ <section id="cafe-menu" aria-labelledby="menu-title">
+<h2 id="menu-title">Меню</h2>
+<figure><img loading="lazy" src="/cafe-4.webp" alt="Бариста подає напій за стійкою" width="750" height="1015"/></figure>
+<a href="/menu-breakfast.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-breakfast.webp" width="1024" height="1536" alt="Сирники й млинці з кавою або чаєм, від 245 до 295 грн"/><span>Сніданки ↗</span></a>
+<a href="/menu-drinks.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-drinks.webp" width="2481" height="3508" alt="Ціни на каву, чай, какао, інші напої, додатки та круасани"/><span>Напої та круасани ↗</span></a>
+</section>
+ <section className="coffeeRoses"><img loading="lazy" src="/20fc.webp" alt="Букет кремових троянд у руках флористки"/><div>
  <small>Квіти в кав’ярні</small><h2>Зайти на каву.<br/><i>Вийти з букетом.</i></h2>
  <p>Виберіть готовий букет у кав’ярні або замовте онлайн і заберіть, коли зайдете на каву.</p>
  <a href={shelf}>Готові букети й ціни ↗</a></div></section>
