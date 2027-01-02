@@ -51,5 +51,5 @@ export default function Farm(){return <><script type="application/ld+json" dange
 <a href="/farm/red.webp"><img loading="lazy" src="/farm/red.webp" alt="Червона троянда зблизька"/></a>
 <a href="/farm/white.webp"><img loading="lazy" src="/farm/white.webp" alt="Букет білих троянд"/></a>
 <a href="/farm/apricot.webp"><img loading="lazy" src="/farm/apricot.webp" alt="Троянди абрикосового відтінку"/></a>
-<a href="/farm/spray.webp"><img loading="lazy" src="/farm/spray.webp" alt="Рожеві та червоні кущові троянди"/></a></div></main>
+<a href="/farm/spray.webp"><img loading="lazy" src="/farm/spray.webp" alt="Рожеві та червоні кущові троянди"/></a></div><a href="/farm/exterior.webp" style={{display:"block",marginTop:"clamp(18px,3vw,36px)"}}><img loading="lazy" src="/farm/exterior.webp" width="2048" height="1536" style={{display:"block",width:"100%",height:"auto",maxHeight:"480px",objectFit:"cover",objectPosition:"50% 58%"}} alt="Теплиці Kvitka.garden у селі Підбірці, вигляд ззовні"/></a></main>
 <footer><a href="https://www.kvitka.lviv.ua/kaviarnia-kvitkarnia">Самовивіз у кав’ярні · Тракт Глинянський, 1Е</a><a href="https://www.instagram.com/kvitka.garden/">@kvitka.garden ↗</a></footer></div></>}
