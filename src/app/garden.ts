@@ -36,9 +36,8 @@ export const samples=cache(async():Promise<Flower[]>=>{
 export const lookup=cache(async(id:string)=>{
  if(typeof id!=='string'||!valid(id)||!/^([vs])-/.test(id))return;
  if(id.startsWith('s-'))return (await samples()).find(f=>f.id===id);
- const cached=(await stock()).find(f=>f.id===id);
- // The live Merchant feed may already contain a newly listed bouquet.
- return cached??(await stock(true)).find(f=>f.id===id);
+ // The page and Merchant feed must use the same current inventory.
+ return (await stock(true)).find(f=>f.id===id);
 });
 const xml=(s:string)=>s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function feed(rows:Flower[]){

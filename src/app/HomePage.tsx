@@ -358,7 +358,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
                   : filteredProducts.map(item=>(
                   <article key={'sample-'+item.id}>
                     <a className="cover block" href={'/bukety-v-naiavnosti?buket=s-'+encodeURIComponent(item.id)}>
-                      {item.image?<img loading="lazy" decoding="async" src={item.image} alt={item.name} className="size-full object-cover"/>:'Без фото'}
+                      {item.image?<img loading="lazy" decoding="async" src={/^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(item.image)?item.image+"=w800":item.image} onError={e=>{if(e.currentTarget.getAttribute("src")!==item.image)e.currentTarget.src=item.image}} alt={item.name} className="size-full object-cover"/>:'Без фото'}
                     </a>
                     <div className="choice">
                       <p className="font-medium">{item.name}</p>

@@ -15,7 +15,7 @@ export default function Cafe(){
  <header><img width="64" height="64" src="/coffee-logo.png" alt="Kvitka coffee & flowers"/><nav><a href={shelf}>Букети</a><a href="#visit">Контакти</a></nav></header>
  <main>
  <section className="coffeeHero">
- <img fetchPriority="high" src="/cafe-11.webp" alt="Столик на двох біля оливкової лави та полиці з рослинами"/>
+ <img fetchPriority="high" src="/fast/cafe-11.webp" alt="Столик на двох біля оливкової лави та полиці з рослинами"/>
  <div><small>Маленька сімейна кав’ярня-квіткарня</small>
  <h1>Kvitka <br/><i>coffee &amp; flowers</i></h1>
  <p>Свіжа кава, десерти й букети з троянд із наших власних теплиць.</p>
@@ -39,7 +39,7 @@ export default function Cafe(){
  ['guest-bouquet-coffee','Обрати букет','Поки готуємо каву, придивіться до квітів на вітрині. Допоможемо з вибором.',"…смачні десерти та кава, дуже гарні та ніжні букетики…",'Іванна Гривнак']
  ].map(([photo,name,text,quote,author])=><article key={photo}><img loading="lazy" src={'/'+photo+'-600.webp'} alt=""/><h3>{name}</h3><p>{text}</p><blockquote>«{quote}»<cite>{author} · Google Maps</cite></blockquote></article>)}</div></section>
  <section id="cafe-menu" aria-labelledby="menu-title">
-<figure><img loading="eager" src="/cafe-4.webp" alt="Бариста подає напій за стійкою" width="750" height="1015"/><figcaption><h2 id="menu-title">Меню</h2><span className="coverBrand">Kvitka<br/><i>coffee &amp; flowers</i></span></figcaption></figure>
+<figure><img loading="lazy" src="/cafe-4.webp" alt="Бариста подає напій за стійкою" width="750" height="1015"/><figcaption><h2 id="menu-title">Меню</h2><span className="coverBrand">Kvitka<br/><i>coffee &amp; flowers</i></span></figcaption></figure>
 <CafeMenu/>
 <a href="/menu-breakfast.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-breakfast.webp" width="1024" height="1536" alt="Сирники й млинці з кавою або чаєм, від 245 до 295 грн"/></a>
 </section>
@@ -55,17 +55,17 @@ export default function Cafe(){
 ].map(([quote,who])=><blockquote key={who}>«{quote}»<cite>{who}</cite></blockquote>)}</div>
 <a href={route}>Переглянути відгуки на Google Maps ↗</a></section>
 <section className="cafeFeed" id="instagram" aria-labelledby="igheading"><div><h2 id="igheading">Кав’ярня в Instagram</h2><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer">@kvitka.coffee ↗</a></div><ul>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-6.webp" alt="Червона троянда й рожеве тістечко" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-6.webp" alt="Червона троянда й рожеве тістечко" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/reel/DeTamkiNWZ5/" target="_blank" rel="noopener noreferrer"><img src="/DeTamkiNWZ5.webp" alt="Кавомашина в теплому світлі барної стійки" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-7.webp" alt="Павлова зі свіжими ягодами" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-12.webp" alt="Ранкова кава й троянди" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-1.webp" alt="Тарталетки з горіхами" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-7.webp" alt="Павлова зі свіжими ягодами" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-12.webp" alt="Ранкова кава й троянди" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-1.webp" alt="Тарталетки з горіхами" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/p/DfwbvAtjcD1/" target="_blank" rel="noopener noreferrer"><img src="/DfwbvAtjcD1.webp" alt="Червоні троянди з атласною стрічкою" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-0.webp" alt="Біла троянда біля вікна" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-0.webp" alt="Біла троянда біля вікна" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/reel/DhGMtDttixY/" target="_blank" rel="noopener noreferrer"><img src="/DhGMtDttixY.webp" alt="Лате з вершками та шоколадним печивом" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-10.webp" alt="Рожева троянда у вечірній кав’ярні" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-3.webp" alt="Випічка з кунжутом" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-10.webp" alt="Рожева троянда у вечірній кав’ярні" loading="lazy" decoding="async"/></a></li>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-3.webp" alt="Випічка з кунжутом" loading="lazy" decoding="async"/></a></li>
 <li><a href="https://www.instagram.com/kvitka.coffee/p/DfByuOUNtYy/" target="_blank" rel="noopener noreferrer"><img src="/DfByuOUNtYy.webp" alt="Капучино з малюнком на пінці серед осінніх квітів" loading="lazy" decoding="async"/></a></li>
-<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/cafe-9.webp" alt="Десерти у формі серця" loading="lazy" decoding="async"/></a></li></ul></section>
+<li><a href={schema.sameAs[0]} target="_blank" rel="noopener noreferrer"><img src="/fast/cafe-9.webp" alt="Десерти у формі серця" loading="lazy" decoding="async"/></a></li></ul></section>
  </main><footer id="visit"><div><small>Kvitka coffee &amp; flowers</small><h2>Завітайте до нас</h2></div><div><a href={route}>Тракт Глинянський, 1Е ↗</a><a href="tel:+380989238294">+380 98 923 82 94</a><a href={schema.sameAs[0]}>@kvitka.coffee ↗</a></div></footer></div>
 }
