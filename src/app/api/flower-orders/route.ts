@@ -1,3 +1,4 @@
+import {catalogSample,samplePhoto} from '../../catalog-sample';
 import { direct } from './direct';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
@@ -212,6 +213,7 @@ async function notifyTelegram(order: Order & {submitted_at?:string}) {
     const d = order.details;
     const number = order.order_number?.toString().padStart(4, '0');
     const header = number ? '🌷 Замовлення №' + number : '🌷 Замовлення';
+    const sample=catalogSample(d.bouquet);
     const showcase = /^\s*Вітрина\s*№/i.test(d.bouquet || '');
     const price = d.orderTotal || (showcase ? d.bouquet?.match(/•\s*([\d ]+(?:[.,]\d+)?)\s*грн/i)?.[1]?.trim() : undefined);
     const delivery = d.method === 'delivery';
@@ -226,6 +228,7 @@ async function notifyTelegram(order: Order & {submitted_at?:string}) {
       delivery && d.addressToConfirm === 'yes' && 'Уточнити адресу в отримувача',
       delivery && [d.address, d.addressExtra].filter(Boolean).join(', '), delivery && d.mapPin,
       !showcase && d.bouquet && '💐 Букет: ' + d.bouquet,
+      sample && '🔗 Зразок №'+sample.id+' '+sample.url,
       d.wishes && 'Побажання: ' + d.wishes,
       d.budgetMin && 'Бюджет від ' + d.budgetMin + ' грн', d.budgetMax && 'Бюджет до ' + d.budgetMax + ' грн',
       d.cardChoice === 'no' ? 'Без листівки' : (d.cardChoice === 'yes' || d.card) && '💌 Листівка: ' + (d.card || 'так'),
@@ -256,15 +259,16 @@ async function notifyTelegram(order: Order & {submitted_at?:string}) {
     const jpeg=d.bouquetPhoto?.startsWith('data:image/jpeg;base64,') ?
       new Blob([Uint8Array.from(Buffer.from(d.bouquetPhoto.split(',')[1],'base64'))],{type:'image/jpeg'}):null;
     const label='Відкрити замовлення в адмінпанелі';
-    const combined=jpeg && chunks.length===1 && chunks[0].length+2+label.length<=1024;
+    const image=jpeg||await samplePhoto(sample);
+    const combined=image && chunks.length===1 && chunks[0].length+2+label.length<=1024;
     for(const [index,text] of chunks.entries()){
       const last=index===chunks.length-1;
       const content=last?text+'\n\n'+label:text;
       const entities=JSON.stringify([{type:'text_link',offset:text.length+2,length:label.length,
         url:'https://orders.kvitka.lviv.ua/admin?order='+order.id+'&do=details'}]);
-      if(combined&&jpeg){
+      if(combined&&image){
         const photo=new FormData();
-        photo.set('photo',jpeg,'bouquet.jpg');
+        if(jpeg)photo.set('photo',jpeg,'bouquet.jpg');else if(image)photo.set('photo',image);
         photo.set('caption',content);
         photo.set('caption_entities',entities);
         try{await send('sendPhoto',photo);continue}
@@ -276,11 +280,11 @@ async function notifyTelegram(order: Order & {submitted_at?:string}) {
       body.set('link_preview_options',JSON.stringify({is_disabled:true}));
       await send('sendMessage',body);
     }
-    if(jpeg&&!combined){
+    if(image&&!combined){
       const photo=new FormData();
-      photo.set('photo',jpeg,'bouquet.jpg');
+      if(jpeg)photo.set('photo',jpeg,'bouquet.jpg');else if(image)photo.set('photo',image);
       photo.set('caption',header);
-      await send('sendPhoto',photo);
+      try{await send('sendPhoto',photo)}catch(error){if(jpeg)throw error;outcome='sent'}
     }
   } catch { if(outcome==='sent')outcome='error';console.error('Telegram delivery unavailable', order.order_number,outcome); }
   if(useFirestore)await notificationState(order.id,outcome).catch(()=>console.error('Telegram state unavailable',order.order_number));
