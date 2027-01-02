@@ -295,7 +295,7 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
           </h1>
 
           <p className="text-sm sm:text-base md:text-lg text-gray-600 leading-relaxed max-w-2xl mx-auto font-light">
-           Доставка квітів у Винники, Лисиничі, Підбірці, прилеглі райони та Львів. У сезон збираємо букети з троянд із <a className="underline underline-offset-4" href="/troiandy-vid-vyrobnyka">наших теплиць у Підбірцях</a>. Завітайте до нашої <a className="underline underline-offset-4" href="/kaviarnia-kvitkarnia">кав’ярні-квіткарні</a> або замовляйте онлайн.
+           Доставка квітів у Винники, Лисиничі, Підбірці, прилеглі райони та Львів. У сезон збираємо букети з троянд із наших теплиць у Підбірцях. Завітайте до нашої кав’ярні-квіткарні або замовляйте онлайн.
           </p>
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
@@ -547,9 +547,11 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
           </div>
         </div>
         <div className="mx-auto mt-4 max-w-[1440px] text-center">
-          <a href="/dostavka-kvitiv-vynnyky" className="text-xs text-gray-400 hover:underline focus-visible:underline">
+          <nav aria-label="Про нас і доставку" className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3"><a href="/dostavka-kvitiv-vynnyky" className="text-xs text-gray-400 hover:underline focus-visible:underline">
             Доставка квітів у Винники
           </a>
+<a className="text-xs text-gray-400 hover:underline focus-visible:underline" href="/kaviarnia-kvitkarnia">Кав’ярня-квіткарня</a>
+<a className="text-xs text-gray-400 hover:underline focus-visible:underline" href="/troiandy-vid-vyrobnyka">Наші теплиці</a></nav>
         </div>
       </footer>
       </>}
