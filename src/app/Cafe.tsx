@@ -1,3 +1,4 @@
+import CafeMenu from './CafeMenu'
 import './cafe.css'
 const base='https://www.kvitka.lviv.ua'
 const route='https://maps.app.goo.gl/KiLECHBoyt9Ef3bs6'
@@ -40,8 +41,8 @@ export default function Cafe(){
  <section id="cafe-menu" aria-labelledby="menu-title">
 <h2 id="menu-title">Меню</h2>
 <figure><img loading="lazy" src="/cafe-4.webp" alt="Бариста подає напій за стійкою" width="750" height="1015"/></figure>
-<a href="/menu-breakfast.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-breakfast.webp" width="1024" height="1536" alt="Сирники й млинці з кавою або чаєм, від 245 до 295 грн"/><span>Сніданки ↗</span></a>
-<a href="/menu-drinks.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-drinks.webp" width="2481" height="3508" alt="Ціни на каву, чай, какао, інші напої, додатки та круасани"/><span>Напої та круасани ↗</span></a>
+<CafeMenu/>
+<a href="/menu-breakfast.webp" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="/menu-breakfast.webp" width="1024" height="1536" alt="Сирники й млинці з кавою або чаєм, від 245 до 295 грн"/></a>
 </section>
  <section className="coffeeRoses"><img loading="lazy" src="/20fc.webp" alt="Букет кремових троянд у руках флористки"/><div>
  <small>Квіти в кав’ярні</small><h2>Зайти на каву.<br/><i>Вийти з букетом.</i></h2>
