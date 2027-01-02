@@ -2,7 +2,7 @@ import Link from 'next/link';
 import {stock,link} from '../garden';
 
 export default async function Related({exclude}:{exclude?:string}){
- const items=(await stock().catch(()=>[])).filter(item=>item.id!==exclude).slice(0,6);
+ const items=(await stock(Boolean(exclude?.startsWith("v-"))).catch(()=>[])).filter(item=>item.id!==exclude).slice(0,6);
  return <section className="mt-10 border-t border-[#dedfd3] pt-7">
    {items.length>0&&<>
     <h2 className="font-serif text-2xl mb-4">Інші букети в наявності</h2>
