@@ -503,13 +503,14 @@ export default function HomePage({ catalogOnly = false }: { catalogOnly?: boolea
           <div className="space-y-4">
             <span className="text-[#556B2F] font-bold text-xs tracking-[0.2em] uppercase">Локація</span>
             <h2 className="text-2xl sm:text-4xl font-['Bodoni_Moda'] font-bold text-[#6E3613]">
-              Kvitka coffee & flowers
+              <a href="/kaviarnia-kvitkarnia" className="hover:underline underline-offset-4">Kvitka coffee &amp; flowers</a>
             </h2>
             <p className="text-gray-600 font-light text-sm sm:text-base leading-relaxed">
               Завітайте на каву та свіжі троянди за адресою: <br />
               <strong className="font-semibold text-[#6E3613]">с. Лисиничі, вул. Тракт Глинянський, 1Е</strong>.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <a href="/kaviarnia-kvitkarnia" className="inline-block border border-[#556B2F] text-[#435525] hover:bg-[#556B2F] hover:text-white px-6 py-3.5 rounded-full text-xs font-semibold uppercase tracking-[0.15em] transition-colors">Про кав’ярню →</a>
               <a
                 href={REAL_MAPS_LINK}
                 target="_blank"
