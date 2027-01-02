@@ -1,4 +1,5 @@
 'use client';
+import {catalogSample,samplePhoto} from './catalog-sample';
 
 import { flushSync } from 'react-dom';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -539,7 +540,25 @@ function OrderDetailRows({ order, change, classify, editing }: {
     'name', 'phone', 'method', 'recipientType', 'recipient', 'recipientPhone',
     'addressToConfirm', 'address', 'addressExtra', 'mapPin', 'date', 'time', 'cardChoice', 'card', 'comment',
   ];
+  const sample=useMemo(()=>catalogSample(details.bouquet),[details.bouquet]);
+  const [resolved,setResolved]=useState<{id:string,url:string}>();
+  useEffect(()=>{
+    if(!sample||sample.photo)return;
+    let active=true;
+    void samplePhoto(sample).then(url=>{if(active&&url)setResolved({id:sample.id,url})});
+    return ()=>{active=false};
+  },[sample]);
+  const preview=sample?.photo||(resolved&&resolved.id===sample?.id?resolved.url:undefined);
   return <dl className="ko-summary ko-detail-rows">
+    {sample&&row('sample','Замовити схожий',<>
+      <strong>{details.bouquet?.replace('Запит · Замовити схожий · ','')}</strong>
+      <a href={sample.url} target="_blank" rel="noreferrer" style={{display:'block',marginTop:6}}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {preview&&!details.bouquetPhoto&&<img src={preview} referrerPolicy="no-referrer" loading="lazy" alt={'Зразок №'+sample.id} width={120} height={140} style={{display:'block',objectFit:'cover',borderRadius:12,marginBottom:6}} onError={e=>{e.currentTarget.hidden=true;e.currentTarget.style.display='none'}}/>}
+        Відкрити зразок №{sample.id} ↗
+      </a>
+    </>)}
+    {!sample&&details.bouquet?.startsWith('Запит · ')&&row('request','Запит',details.bouquet.replace('Запит · ',''))}
     {details.bouquetPhoto&&row('photo','Фото букета',<BouquetPreview photo={details.bouquetPhoto} size={120}/>)}
     {Number.isFinite(placedAt(order))&&row('created','Замовлення створено',new Date(placedAt(order)).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}
     {fields.filter(([key]) => (customerKeys.includes(key) ||
